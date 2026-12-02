@@ -202,13 +202,18 @@ describe('extra (rules level)', () => {
     const s = await getDocs(collection(firestoreFor('stranger'), 'matches'));
     assert.equal(s.size, 1);
   });
-  it('ALLOWED (known limit, R-10): mm_queue entry with createdAt in 1970 (sorts first forever)', async () => {
-    await setDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { uid: 'troll', displayName: 'Troll', matchCode: null, createdAt: Timestamp.fromMillis(0) });
+  it('DENIED (R-10, security branch 2026-12): mm_queue entry with createdAt in 1970 (sorts first forever)', async () => {
+    await denied(setDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { uid: 'troll', displayName: 'Troll', matchCode: null, createdAt: Timestamp.fromMillis(0) }));
   });
-  it('ALLOWED (known limit, R-10): mm_queue owner resets matchCode to null after being claimed (bait)', async () => {
+  it('DENIED (R-10, security branch 2026-12): mm_queue owner resets only matchCode to null after being claimed, keeping its place', async () => {
     await setDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { uid: 'troll', displayName: 'Troll', matchCode: null, createdAt: serverTimestamp() });
     await updateDoc(doc(firestoreFor('victim'), 'mm_queue/troll'), { matchCode: 'ABCDEF', claimedBy: 'victim' });
-    await updateDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { matchCode: null });
+    await denied(updateDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { matchCode: null }));
+  });
+  it('ALLOWED (known limit, R-10): a claimed owner queues again as a fresh entry (bait), now at the back of the queue', async () => {
+    await setDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { uid: 'troll', displayName: 'Troll', matchCode: null, createdAt: serverTimestamp() });
+    await updateDoc(doc(firestoreFor('victim'), 'mm_queue/troll'), { matchCode: 'ABCDEF', claimedBy: 'victim' });
+    await setDoc(doc(firestoreFor('troll'), 'mm_queue/troll'), { uid: 'troll', displayName: 'Troll', matchCode: null, createdAt: serverTimestamp() });
   });
   it('roulette DENIED (R-8): off turn, the opponent poisons the bag (4 kings, 0 actions left)', async () => {
     const { code, black } = await start('roulette');

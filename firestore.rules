@@ -317,13 +317,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ── Quota (security branch 2026-12) ─────────────────────────────────
+    // After an anonymous sign-in anyone may write these collections, and
+    // the free plan has 20 000 writes a day and 1 GiB. App Check (client,
+    // enforced in the console) keeps scripts out; these rules keep each
+    // write the size and shape the client gives it: only its own keys
+    // (hasOnly), typed, strings and lists with a ceiling, times the
+    // server's (== request.time, not a date the writer picks). What they
+    // cannot bound is listed under "Quota" in docs/FIRESTORE-RULES.md.
+
     match /game_starts/{id} {
       allow read: if signedIn();
       allow create: if signedIn()
                     && request.resource.data.playerId == request.auth.uid
                     && str(request.resource.data.chess960Id, 8)
                     && isMode(request.resource.data.gameMode)
-                    && request.resource.data.keys().hasOnly(['playerId', 'chess960Id', 'seed', 'gameMode', 'createdAt']);
+                    && request.resource.data.keys().hasOnly(['playerId', 'chess960Id', 'seed', 'gameMode', 'createdAt'])
+                    // the session seed, Date.now() of the game's start
+                    && request.resource.data.seed is int
+                    && request.resource.data.createdAt == request.time;
       allow update, delete: if false;
     }
 
@@ -343,46 +355,86 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly([
                          'type', 'playerId', 'playerName', 'createdAt', 'userAgent',
                          'rating', 'liked', 'disliked', 'comment', 'gameId', 'gameContext'
-                       ]);
+                       ])
+                    && request.resource.data.createdAt == request.time
+                    && (!('gameContext' in request.resource.data)
+                        || feedbackGameOk(request.resource.data.gameContext));
       allow update, delete: if false;
+    }
+    // What GameSummary sends with a game's feedback (FeedbackGameContext).
+    function feedbackGameOk(c) {
+      return c is map
+        && c.keys().hasOnly(['outcome', 'moveCount', 'points', 'chess960Id'])
+        && (!('outcome' in c) || validOutcome(c.outcome))
+        && (!('moveCount' in c) || intIn(c.moveCount, 0, 1000))
+        && (!('points' in c) || (c.points is number && c.points >= 0 && c.points <= 100000))
+        && (!('chess960Id' in c) || str(c.chess960Id, 8));
     }
 
     match /training_games/{id} {
       allow read: if signedIn();
       // DEF-11: was `if true` (world-writable spam vector). The app signs in
       // anonymously before any auto-play write, so gating on auth is safe.
+      // Security branch 2026-12: the writer's own uid in playerId, the
+      // keys saveTrainingGame writes and nothing else, typed and bounded,
+      // the server's time.
       allow create: if signedIn()
+                    && trainingWriterOk(request.resource.data)
+                    && request.resource.data.keys().hasOnly([
+                         'playerId', 'chess960Id', 'seed', 'moveCount', 'outcome', 'log',
+                         'finalEvalFromWhite', 'aiVersion', 'createdAt', 'durationMs'
+                       ])
                     && str(request.resource.data.chess960Id, 8)
+                    && request.resource.data.seed is int
                     && validOutcome(request.resource.data.outcome)
                     && intIn(request.resource.data.moveCount, 0, 400)
                     && request.resource.data.log is map
+                    && request.resource.data.log.keys().hasOnly(['initialTopology', 'moves'])
+                    && request.resource.data.log.initialTopology in ['A', 'B']
                     && request.resource.data.log.moves is list
                     && request.resource.data.log.moves.size() <= 900
-                    && str(request.resource.data.aiVersion, 40);
+                    && request.resource.data.finalEvalFromWhite is number
+                    && str(request.resource.data.aiVersion, 40)
+                    && request.resource.data.createdAt == request.time
+                    && (!('durationMs' in request.resource.data)
+                        || (request.resource.data.durationMs is number
+                            && request.resource.data.durationMs >= 0
+                            && request.resource.data.durationMs <= 86400000));
       allow update, delete: if false;
+    }
+    // TRANSITION, remove on or after 2027-01-15 (docs/FIRESTORE-RULES.md,
+    // "Порядок деплою"): a v1.2.1 tab, open since before the client that
+    // writes playerId, saves its training games without the field. Until
+    // that date a game with no playerId at all still lands (every other
+    // check holds); one that names a uid must name the writer's.
+    function trainingWriterOk(d) {
+      return d.get('playerId', null) == request.auth.uid
+        || (!('playerId' in d) && request.time < timestamp.date(2027, 1, 15));
     }
 
     match /presence/{uid} {
       allow read: if signedIn();
+      // R4 — lastSeen is the server's time: a client cannot keep itself
+      // "online" with a date in the future or count as online in the past.
       allow create, update: if isOwner(uid)
-                            && request.resource.data.keys().hasOnly(['lastSeen']);
+                            && request.resource.data.keys().hasOnly(['lastSeen'])
+                            && request.resource.data.lastSeen == request.time;
       allow delete: if false;
     }
 
     match /mm_queue/{uid} {
       allow read: if signedIn();
+      // createdAt is the server's time (the queue is read oldest first: an
+      // entry dated 1970 no longer stays first for good, R-10).
       allow create: if isOwner(uid)
-                    && request.resource.data.uid == uid
-                    && validName(request.resource.data.displayName)
-                    && request.resource.data.matchCode == null
-                    && request.resource.data.keys().hasOnly(['uid', 'displayName', 'matchCode', 'createdAt']);
-      // Owner may rewrite their own entry (re-queue). A FOREIGN writer may
-      // only perform the claim: stamp matchCode+claimedBy on a still-
-      // unclaimed entry, nothing else.
+                    && queueEntryOk(uid);
+      // Owner may rewrite their own entry (re-queue) — as a fresh entry,
+      // the same shape as a create (security branch 2026-12: was any keys
+      // of any size). A FOREIGN writer may only perform the claim: stamp
+      // matchCode+claimedBy on a still-unclaimed entry, nothing else.
       allow update: if signedIn() && (
         (request.auth.uid == uid
-          && request.resource.data.uid == uid
-          && validName(request.resource.data.displayName))
+          && queueEntryOk(uid))
         || (resource.data.matchCode == null
             && request.resource.data.claimedBy == request.auth.uid
             && str(request.resource.data.matchCode, 8)
@@ -390,6 +442,15 @@ service cloud.firestore {
                  .hasOnly(['matchCode', 'claimedBy']))
       );
       allow delete: if isOwner(uid);
+    }
+    // The entry waitInQueue writes (create, or setDoc over an old one).
+    function queueEntryOk(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'displayName', 'matchCode', 'createdAt'])
+        && d.uid == uid
+        && validName(d.displayName)
+        && d.matchCode == null
+        && d.createdAt == request.time;
     }
 
     function seated(m, uid) {
