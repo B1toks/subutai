@@ -30,3 +30,8 @@ data/
 .claude/settings.local.json
 .claude/launch.json
 .claude/worktrees/
+
+# Local env files: VITE_* values are compiled into the bundle, the rest
+# must never be committed. .env.example lists the names with no values.
+.env*
+!.env.example
