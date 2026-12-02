@@ -4,7 +4,7 @@ import {
   serverTimestamp,
   type Timestamp,
 } from 'firebase/firestore';
-import { db } from './client';
+import { auth, db } from './client';
 import type { GameLog, LoggedMove } from '../recording/log';
 import type { GameOutcome } from '../analysis/points';
 import type { TopologyState } from '../engine/types';
@@ -24,9 +24,13 @@ interface StoredGameLog {
 }
 
 /** Shape of a /training_games/{id} document. Intentionally separate from
- *  /games — auto-played runs don't earn points, don't show in the
- *  leaderboard, and may be written without auth. */
+ *  /games — auto-played runs don't earn points and don't show in the
+ *  leaderboard. Written only signed in (DEF-11), by the uid in playerId. */
 export interface TrainingGameDoc {
+  /** Security branch 2026-12: the uid that wrote it (the rules ask for the
+   *  writer's own uid, so a run's games can be told apart and cleaned up).
+   *  Absent on the games saved before it. */
+  playerId?: string;
   chess960Id: string;
   seed: number;
   moveCount: number;
@@ -69,7 +73,10 @@ export async function saveTrainingGame(args: {
   aiVersion: string;
   durationMs?: number;
 }): Promise<string> {
+  const playerId = auth.currentUser?.uid;
+  if (!playerId) throw new Error('saveTrainingGame: not signed in');
   const payload: Record<string, unknown> = {
+    playerId,
     chess960Id: args.chess960Id,
     seed: args.seed,
     moveCount: args.moveCount,
