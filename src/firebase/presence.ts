@@ -17,7 +17,11 @@ import { db } from './client';
  * deployed yet or the network drops — hence the swallowed errors.
  *
  * The beat is the largest single source of Firestore writes, and the free
- * quota is 20,000 writes a day, so the interval is deliberately long. */
+ * quota is 20,000 writes a day, so the interval is deliberately long.
+ * R4 — it runs only where "Online now" means something: the Online lobby
+ * and its Quick match queue (FriendLobby starts and stops it), not on
+ * every screen. lastSeen is always the server's time (the rules ask for
+ * request.time), never the device's. */
 
 const HEARTBEAT_MS = 120_000;
 const ONLINE_WINDOW_MS = 270_000;
@@ -41,15 +45,17 @@ export function writePresence(uid: string): Promise<void> {
 }
 let removeVisibilityListener: (() => void) | null = null;
 
-export function startPresenceHeartbeat(uid: string): void {
+/** Starts the beat; the promise settles (never rejects) once the first
+ *  beat's write is answered, so the lobby can count this player too. */
+export function startPresenceHeartbeat(uid: string): Promise<void> {
   stopPresenceHeartbeat();
   let lastBeat = 0;
-  const beat = () => {
+  const beat = (): Promise<void> => {
     // Skip beats from hidden tabs so an abandoned background tab doesn't
     // count as a live player for hours.
-    if (document.visibilityState === 'hidden') return;
+    if (document.visibilityState === 'hidden') return Promise.resolve();
     lastBeat = Date.now();
-    writePresence(uid).catch(() => {
+    return writePresence(uid).catch(() => {
       /* best-effort — see module comment */
     });
   };
@@ -58,8 +64,9 @@ export function startPresenceHeartbeat(uid: string): void {
   };
   document.addEventListener('visibilitychange', onVisible);
   removeVisibilityListener = () => document.removeEventListener('visibilitychange', onVisible);
-  beat();
+  const first = beat();
   timer = window.setInterval(beat, HEARTBEAT_MS);
+  return first;
 }
 
 export function stopPresenceHeartbeat(): void {

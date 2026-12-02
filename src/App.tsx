@@ -77,7 +77,6 @@ import { useBotLevel } from './features/game/useBotLevel';
 import { useBoardFxState } from './features/game/useBoardFxState';
 import { useEval } from './features/game/useEval';
 import { useBoardSize } from './app/useBoardSize';
-import { usePresenceHeartbeat } from './features/online/usePresenceHeartbeat';
 import { useConsoleSeams } from './features/game/useConsoleSeams';
 import { useMemoryAutosave } from './memory/useMemoryAutosave';
 import { useOnlineMatchEnd } from './features/online/useOnlineMatchEnd';
@@ -355,8 +354,6 @@ function App() {
 
   // R5 — encouragement in a losing position.
   const toast = useToast();
-
-  usePresenceHeartbeat({ user, displayName });
 
   // V1 — the solo time-control flag-fall effect lives further down, right
   // after `isLocalMode` is declared (TDZ: hooks here can't read it yet).

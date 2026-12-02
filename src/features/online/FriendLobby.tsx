@@ -9,6 +9,7 @@ import {
 import type { QuickMatchHandle } from '../../firebase/quickMatch';
 import { noteServerStampSeen } from '../../firebase/serverClock';
 import { lobbyRepo } from '../../infra/firestore/lobby';
+import { presenceRepo } from '../../infra/firestore/presence';
 
 interface FriendLobbyProps {
   uid: string | null;
@@ -71,6 +72,10 @@ export function FriendLobby({
   const [searchSecs, setSearchSecs] = useState(0);
   const qmHandleRef = useRef<QuickMatchHandle | null>(null);
 
+  // R4 — the presence heartbeat runs here only, while the lobby (and its
+  // Quick match queue) is on screen: the one place "Online now" is shown.
+  // The first count waits for this player's own beat, so they count
+  // themselves as they did when the beat ran on every screen.
   useEffect(() => {
     let live = true;
     const refresh = () => {
@@ -78,13 +83,15 @@ export function FriendLobby({
         if (live) setOnlineCount(n);
       });
     };
-    refresh();
+    const firstBeat = signedIn && uid !== null ? presenceRepo.start(uid) : Promise.resolve();
+    void firstBeat.then(refresh);
     const id = setInterval(refresh, 60_000);
     return () => {
       live = false;
       clearInterval(id);
+      if (signedIn) presenceRepo.stop();
     };
-  }, []);
+  }, [uid, signedIn]);
 
   // Elapsed-seconds ticker for the searching screen.
   useEffect(() => {

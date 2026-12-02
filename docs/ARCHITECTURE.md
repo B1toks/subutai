@@ -24,7 +24,7 @@ Firestore rules are the only trust boundary (see `FIRESTORE-RULES.md`).
 Features: `game` (board marks, move feedback, bot, roulette, clocks and
 their faces, the player rows, eval, board effects, coach, notation),
 `online` (the live match and its sync hook `useMultiplayerSync`, its end,
-presence, the lobby screen), `local` (hot-seat styles), `review` (the
+the lobby screen and its presence beat), `local` (hot-seat styles), `review` (the
 review screen, watching a saved game, shared games), `endgame` (results and
 the summary, milestones, the save queue, the end-of-game sequence and its
 scene), `music` (the dock, the header's toggle), `twitch` (the panel),
@@ -38,7 +38,8 @@ too: the session follows its document), keeps the screen's own state, and
 picks a view: stats,
 autoplay, review, leaderboard, lobby or the game. Every hook is called
 before that choice, so they all stay mounted whatever is on screen: the bot,
-the clocks and presence keep running while the leaderboard is open. Game
+the clocks keep running while the leaderboard is open (presence beats only
+while the Online lobby is on screen, R4). Game
 state never goes into a component that unmounts with its view.
 
 Each hook is a block that stood in App, moved as it was and called where it

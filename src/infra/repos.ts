@@ -50,7 +50,7 @@ export interface LobbyRepo {
   onlineCount: typeof getOnlineCount;
 }
 
-/** Being seen online while a match runs. */
+/** Being seen online while the Online lobby is open (R4). */
 export interface PresenceRepo {
   start: typeof startPresenceHeartbeat;
   stop: typeof stopPresenceHeartbeat;
