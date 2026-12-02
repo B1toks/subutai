@@ -26,6 +26,14 @@ const { version } = JSON.parse(
  *            oEmbed, Google Fonts. The app does not use the Realtime
  *            Database, so *.firebaseio.com is not allowed.
  *   frame    the Spotify embed player; Firebase auth helper iframe.
+ *   App Check (src/firebase/appCheck.ts, only in a build with
+ *            VITE_APPCHECK_SITE_KEY): reCAPTCHA v3 loads its script from
+ *            www.google.com/recaptcha and www.gstatic.com/recaptcha, runs in
+ *            an invisible frame from www.google.com/recaptcha (or
+ *            recaptcha.google.com) and posts back to www.google.com/recaptcha
+ *            (Google's reCAPTCHA FAQ on CSP); the token exchange goes to
+ *            content-firebaseappcheck.googleapis.com, already under
+ *            *.googleapis.com. Paths, not the whole google.com.
  *   img      7TV emote CDN; blob:/data: for generated canvases.
  *   media    blob: for the local-file music mode.
  * Inline <style> attributes are used throughout React, hence
@@ -42,15 +50,15 @@ const CSP = [
   // production preview: without 'unsafe-eval' the player never initialises.
   // The policy still forbids inline scripts and any origin not listed here,
   // which is where the real XSS protection lives.
-  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://open.spotify.com https://*.spotifycdn.com https://api.deezer.com",
+  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://open.spotify.com https://*.spotifycdn.com https://api.deezer.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://cdn.7tv.app",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "child-src 'self' blob: https://open.spotify.com",
-  "frame-src https://open.spotify.com https://subutai-chess.firebaseapp.com",
-  "connect-src 'self' https://*.googleapis.com https://open.spotify.com https://*.spotifycdn.com https://api.deezer.com https://7tv.io https://api.ivr.fi wss://irc-ws.chat.twitch.tv https://fonts.googleapis.com https://fonts.gstatic.com",
+  "frame-src https://open.spotify.com https://subutai-chess.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
+  "connect-src 'self' https://*.googleapis.com https://open.spotify.com https://*.spotifycdn.com https://api.deezer.com https://7tv.io https://api.ivr.fi wss://irc-ws.chat.twitch.tv https://fonts.googleapis.com https://fonts.gstatic.com https://www.google.com/recaptcha/",
   'upgrade-insecure-requests',
 ].join('; ');
 
