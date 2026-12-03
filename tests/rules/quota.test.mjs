@@ -348,3 +348,52 @@ describe('/games: the extra fields (code review of the branch)', () => {
     });
   }
 });
+
+describe('/games: start topology and quality counts (security audit of the branch)', () => {
+  const moves = Array.from({ length: 19 }, () => e4);
+  const pts = { total: 0, moveCount: 10, counted: false, movePoints: 0, capturePoints: 0, qualityPoints: 0, rotationPoints: 0, outcomeBonus: 0 };
+  const game = (over = {}) => ({
+    playerId: 'gina', playerName: 'Gina', chess960Id: 'RNBQKBNR', seed: 1, humanColor: 'white', outcome: 'ai-win',
+    moveCount: 10, log: { initialTopology: 'A', moves }, vsAI: true, points: pts, createdAt: serverTimestamp(), ...over,
+  });
+  it('allowed: counts as computeGamePoints writes them', async () => {
+    const counts = { brilliant: 0, best: 3, good: 5, mistake: 1, blunder: 1 };
+    await addDoc(collection(as('gina'), 'games'), game({ points: { ...pts, moveQualityCounts: counts } }));
+  });
+  const bad = {
+    'a start topology C': { log: { initialTopology: 'C', moves } },
+    'a start topology of 100 000': { log: { initialTopology: 'A'.repeat(100_000), moves } },
+    'a quality count that is a string': { points: { ...pts, moveQualityCounts: { best: 'x'.repeat(100_000) } } },
+    'a quality count that is a map': { points: { ...pts, moveQualityCounts: { blunder: { a: 1 } } } },
+  };
+  for (const [what, over] of Object.entries(bad)) {
+    it(`denied: ${what}`, async () => {
+      await denied(addDoc(collection(as('gina'), 'games'), game(over)));
+    });
+  }
+});
+
+describe('/matches create: times and turn (security audit of the branch)', () => {
+  for (const [who, ref] of [['this branch', '../../src/firebase/matches.ts'], ['v1.2.1', new URL('firebase/matches.ts', V121).href]]) {
+    it(`allowed: ${who} creates a match (createMatch)`, async () => {
+      const { createMatch } = await import(ref);
+      actAs('hana');
+      const code = await createMatch({ uid: 'hana', displayName: 'Hana' });
+      assert.equal((await read(`matches/${code}`)).status, 'waiting');
+    });
+  }
+  const bad = {
+    'createdAt of 100 000 characters': { createdAt: 'x'.repeat(100_000) },
+    'createdAt in 1970': { createdAt: Timestamp.fromMillis(0) },
+    'a client lastActivity': { lastActivity: Timestamp.now() },
+    'a currentTurn of its own': { currentTurn: 'x'.repeat(100_000) },
+  };
+  for (const [what, over] of Object.entries(bad)) {
+    it(`denied: ${what}`, async () => {
+      const { buildMatchDocPayload } = await import('../../src/firebase/matches.ts');
+      const d = { ...buildMatchDocPayload({ uid: 'hana', displayName: 'Hana' }, 'QZ7K2M'), ...over };
+      await denied(setDoc(doc(as('hana'), 'matches/QZ7K2M'), d));
+      await setDoc(doc(as('hana'), 'matches/QZ7K2M'), buildMatchDocPayload({ uid: 'hana', displayName: 'Hana' }, 'QZ7K2M'));
+    });
+  }
+});

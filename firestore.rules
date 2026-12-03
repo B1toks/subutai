@@ -345,13 +345,21 @@ service cloud.firestore {
     // cannot bound is listed under "Quota" in docs/FIRESTORE-RULES.md.
 
     // What saveCompletedGame (seed, vsAI) and saveMultiplayerGameToGames
-    // (the opponent, the match code) write besides the checked fields.
+    // (the opponent, the match code) write besides the checked fields; the
+    // log's start topology; and the five counts of moveQualityCounts, whose
+    // keys plausiblePoints checks but not the values (checked here, at
+    // create only: plausiblePoints also runs inside /users writes, near
+    // their limit of 1000 expressions).
     function gameExtrasOk(d) {
+      let q = d.points.get('moveQualityCounts', {});
       return (!('seed' in d) || d.seed is number)
         && (!('vsAI' in d) || d.vsAI is bool)
         && (!('opponentId' in d) || str(d.opponentId, 128))
         && (!('opponentName' in d) || str(d.opponentName, 20))
-        && (!('matchCode' in d) || str(d.matchCode, 8));
+        && (!('matchCode' in d) || str(d.matchCode, 8))
+        && d.log.get('initialTopology', 'A') in ['A', 'B']
+        && q.get('brilliant', 0) is int && q.get('best', 0) is int && q.get('good', 0) is int
+        && q.get('mistake', 0) is int && q.get('blunder', 0) is int;
     }
 
     match /game_starts/{id} {
@@ -899,7 +907,13 @@ service cloud.firestore {
                     && request.resource.data.get('rouletteSpinCount', 0) == 0
                     && request.resource.data.log.moves.size() == 0
                     && (!('gameMode' in request.resource.data) || isMode(request.resource.data.gameMode))
-                    && timeControlOk(request.resource.data);
+                    && timeControlOk(request.resource.data)
+                    // Security branch 2026-12: the times are the server's and
+                    // nobody is on turn until the guest sits (was any value of
+                    // up to 1 MB; createdAt is never rewritten by the client).
+                    && request.resource.data.createdAt == request.time
+                    && request.resource.data.lastActivity == request.time
+                    && request.resource.data.currentTurn == '';
 
       // DEF-8 hardening (still partial: chess legality can't be expressed in
       // rules, so a hand-crafted client can append a legal-looking illegal
