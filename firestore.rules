@@ -221,6 +221,12 @@ service cloud.firestore {
             || intIn(d.get('longestSurvivalMoves', 0), 0, 700))
         // Server time only, and never removed: strongWinsOk counts on it.
         && (!ak.hasAny(['lastGameAt']) || d.lastGameAt == request.time)
+        // R-17 (security branch 2026-12) — the server's time where they
+        // change: was any type, and a megabyte of it rode along with every
+        // leaderboard row. Only changes are checked, so a profile with an
+        // old bad value still saves its games (R-13).
+        && (!ak.hasAny(['createdAt']) || d.createdAt == request.time)
+        && (!ak.hasAny(['lastActive']) || d.lastActive == request.time)
         && (!ak.hasAny(['lastGameId']) || str(d.lastGameId, 128))
         && strongWinsOk(uid, ak)
         && bestOk(uid, ak, 'bestGamePoints', 'bestGameId', 'bestGameSnapshot', 'classic')
@@ -239,6 +245,9 @@ service cloud.firestore {
                     && request.resource.data.keys().hasOnly([
                          'uid', 'displayName', 'displayNameLower', 'createdAt', 'lastActive'
                        ])
+                    // R-17 — the server's time (claimDisplayName writes both).
+                    && request.resource.data.get('createdAt', request.time) == request.time
+                    && request.resource.data.get('lastActive', request.time) == request.time
                     && nameReserved(uid);
       allow update: if isOwner(uid)
                     && request.resource.data.uid == uid

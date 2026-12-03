@@ -126,10 +126,27 @@ describe('U: /users stats', () => {
     }));
   });
 
-  it('U6 ALLOWED (known limit, R-12): createdAt / lastActive any type or date (profile "member since 1970")', async () => {
-    await allowed(updateDoc(doc(as('mallory'), 'users/mallory'), {
-      createdAt: Timestamp.fromMillis(0), lastActive: 'whenever',
-    }));
+  // R-17 (security branch 2026-12): was "U6 ALLOWED (known limit, R-12)".
+  it('U6 DENIED (R-17): createdAt / lastActive of any type or date (profile "member since 1970", a megabyte on the leaderboard)', async () => {
+    await denied(updateDoc(doc(as('mallory'), 'users/mallory'), { createdAt: Timestamp.fromMillis(0) }));
+    await denied(updateDoc(doc(as('mallory'), 'users/mallory'), { lastActive: 'whenever' }));
+    await denied(updateDoc(doc(as('mallory'), 'users/mallory'), { lastActive: 'x'.repeat(100_000) }));
+    await denied(updateDoc(doc(as('mallory'), 'users/mallory'), { lastActive: Timestamp.now() }));
+    await denied(updateDoc(doc(as('mallory'), 'users/mallory'), { createdAt: deleteField() }));
+    await allowed(updateDoc(doc(as('mallory'), 'users/mallory'), { lastActive: serverTimestamp() }));
+  });
+
+  it('U6b DENIED (R-17): a new profile dated 1970, or with a lastActive that is not a time', async () => {
+    for (const [i, bad] of [{ createdAt: Timestamp.fromMillis(0) }, { lastActive: 'x'.repeat(1000) }].entries()) {
+      const uid = `newbie${i}`;
+      const db = as(uid);
+      await denied(runTransaction(db, async (tx) => {
+        tx.set(doc(db, 'displayNames', `newbie${i}`), { uid, createdAt: serverTimestamp() });
+        tx.set(doc(db, 'users', uid), {
+          uid, displayName: `Newbie${i}`, displayNameLower: `newbie${i}`, createdAt: serverTimestamp(), lastActive: serverTimestamp(), ...bad,
+        });
+      }));
+    }
   });
 
   it('U7 ALLOWED (known limit, R-12): /games playerName is any name (not tied to the reservation)', async () => {
