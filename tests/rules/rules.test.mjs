@@ -1725,11 +1725,25 @@ describe('online: the match document the boards are built from', () => {
     assert.deepEqual(landed, [], `landed: ${landed.join('; ')}`);
   });
 
-  it('allowed (known limit): entry fields the boards do not read — fields of its own on the entry or the move', async () => {
+  // R-16 (security branch 2026-12): was "allowed (known limit): entry
+  // fields the boards do not read".
+  it('denied (R-16): an entry with fields of its own on the entry or the move, or a san over 16', async () => {
     const { code, white, black } = await startMatch();
-    const entry = { move: { kind: 'normal', from: 'e2', to: 'e4', piece: 'pawn' }, san: 'e4', topology: 'A', note: 'x', timestamp: Date.now() };
+    const ok = { move: { kind: 'normal', from: 'e2', to: 'e4' }, san: 'e2→e4', topology: 'A', timestamp: Date.now() };
+    const bad = [
+      { ...ok, note: 'x' },
+      { ...ok, move: { ...ok.move, piece: 'pawn' } },
+      { ...ok, san: 'x'.repeat(17) },
+      { ...ok, san: 'x'.repeat(100_000) },
+      { ...ok, analysis: { blob: 'x'.repeat(1000) } },
+    ];
+    for (const entry of bad) {
+      await denied(updateDoc(doc(as(white), 'matches', code), {
+        'log.moves': [entry], currentTurn: black, lastActivity: serverTimestamp(), turnStartedAt: serverTimestamp(),
+      }));
+    }
     await updateDoc(doc(as(white), 'matches', code), {
-      'log.moves': [entry], currentTurn: black, lastActivity: serverTimestamp(), turnStartedAt: serverTimestamp(),
+      'log.moves': [{ ...ok, san: 'x'.repeat(16) }], currentTurn: black, lastActivity: serverTimestamp(), turnStartedAt: serverTimestamp(),
     });
     assert.equal((await match(code)).log.moves.length, 1);
   });

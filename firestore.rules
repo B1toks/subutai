@@ -582,12 +582,21 @@ service cloud.firestore {
     // every move pays, and the Roulette actions are near the limit of 1000
     // expressions (each read of the entry costs; a field that is not a
     // string makes the + an error, and the write is refused).
+    // R-16 (security branch 2026-12) — and its size: a san of at most 16
+    // (computeSAN writes at most 9, 'a7→a8=Q'), read in the same string
+    // and regex (a missing san or one that is not a string makes the + an
+    // error; ~6 expressions cheaper than two conditions on the worst
+    // Roulette action), and no fields of its own on the entry or the move.
+    // A san of ~1 MB in the window under the document limit froze the
+    // match for both players for good (the next write ran out of memory in
+    // the rules).
     function moveEntryOk(e) {
       let m = e.move;
       return (m.kind + '|' + m.get('from', '') + m.get('to', '') + '|' + m.get('castleRookFrom', '')
-              + m.get('castleRookTo', '') + '|' + m.get('promotion', '') + '|' + e.get('topology', 'A'))
-          .matches('(topologyToggle[|][|][|]|(normal|capture|enPassant)[|]([a-h][1-8]){2}[|][|]|castle[|]([a-h][1-8]){2}[|]([a-h][1-8]){2}[|]|promotion[|]([a-h][1-8]){2}[|][|](queen|rook|bishop|knight))[|][AB]')
-        && e.san is string;
+              + m.get('castleRookTo', '') + '|' + m.get('promotion', '') + '|' + e.get('topology', 'A') + '|' + e.san)
+          .matches('(topologyToggle[|][|][|]|(normal|capture|enPassant)[|]([a-h][1-8]){2}[|][|]|castle[|]([a-h][1-8]){2}[|]([a-h][1-8]){2}[|]|promotion[|]([a-h][1-8]){2}[|][|](queen|rook|bishop|knight))[|][AB][|].{0,16}')
+        && e.keys().hasOnly(['move', 'san', 'topology', 'timestamp'])
+        && m.keys().hasOnly(['kind', 'from', 'to', 'promotion', 'castleRookFrom', 'castleRookTo']);
     }
     function timedMatch(m) {
       return m.get('gameMode', 'classic') != 'roulette'
