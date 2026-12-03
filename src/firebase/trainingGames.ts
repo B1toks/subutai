@@ -73,6 +73,9 @@ export async function saveTrainingGame(args: {
   aiVersion: string;
   durationMs?: number;
 }): Promise<string> {
+  // Auth may still be restoring the saved session on a cold start; a
+  // Firestore write would wait for it too, so wait before reading the uid.
+  await auth.authStateReady();
   const playerId = auth.currentUser?.uid;
   if (!playerId) throw new Error('saveTrainingGame: not signed in');
   const payload: Record<string, unknown> = {
@@ -86,7 +89,9 @@ export async function saveTrainingGame(args: {
     aiVersion: args.aiVersion,
     createdAt: serverTimestamp(),
   };
-  if (typeof args.durationMs === 'number') payload.durationMs = args.durationMs;
+  // The rules take no negative duration; a wall clock set back during the
+  // game would give one (as saveCompletedGame does for /games).
+  if (typeof args.durationMs === 'number') payload.durationMs = Math.max(0, args.durationMs);
   const ref = await addDoc(collection(db, 'training_games'), payload);
   return ref.id;
 }

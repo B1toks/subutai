@@ -74,22 +74,25 @@ export function FriendLobby({
 
   // R4 — the presence heartbeat runs here only, while the lobby (and its
   // Quick match queue) is on screen: the one place "Online now" is shown.
-  // The first count waits for this player's own beat, so they count
-  // themselves as they did when the beat ran on every screen.
+  // The count shows at once, as before, and once more when this player's
+  // own first beat is answered, so they count themselves (the beat used to
+  // run on every screen, so it was there already). A count is not asked
+  // for once the lobby has closed.
   useEffect(() => {
     let live = true;
     const refresh = () => {
+      if (!live) return;
       void lobbyRepo.onlineCount().then((n) => {
         if (live) setOnlineCount(n);
       });
     };
-    const firstBeat = signedIn && uid !== null ? presenceRepo.start(uid) : Promise.resolve();
-    void firstBeat.then(refresh);
+    refresh();
+    if (signedIn) void presenceRepo.start(uid).then(refresh);
     const id = setInterval(refresh, 60_000);
     return () => {
       live = false;
       clearInterval(id);
-      if (signedIn) presenceRepo.stop();
+      presenceRepo.stop();
     };
   }, [uid, signedIn]);
 

@@ -16,7 +16,8 @@ const byUid = new Map();
 
 export let db = null;
 export const app = null;
-export const auth = { currentUser: null };
+// authStateReady: as Auth's, settled once the saved session is restored.
+export const auth = { currentUser: null, authStateReady: () => Promise.resolve() };
 
 export function firestoreFor(uid) {
   let fs = byUid.get(uid);
