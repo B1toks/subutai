@@ -626,12 +626,15 @@ service cloud.firestore {
     // Roulette action), and no fields of its own on the entry or the move.
     // A san of ~1 MB in the window under the document limit froze the
     // match for both players for good (the next write ran out of memory in
-    // the rules).
+    // the rules). The san's part is [^|], not '.': with '.', a field before
+    // it could carry '|' (a from of 'e2e4|||A|__proto__', a topology of
+    // 'A|zz') and push the rest into the san's 16. No san has a '|'
+    // (computeSAN: letters, squares, '→', 'O-O', '=Q').
     function moveEntryOk(e) {
       let m = e.move;
       return (m.kind + '|' + m.get('from', '') + m.get('to', '') + '|' + m.get('castleRookFrom', '')
               + m.get('castleRookTo', '') + '|' + m.get('promotion', '') + '|' + e.get('topology', 'A') + '|' + e.san)
-          .matches('(topologyToggle[|][|][|]|(normal|capture|enPassant)[|]([a-h][1-8]){2}[|][|]|castle[|]([a-h][1-8]){2}[|]([a-h][1-8]){2}[|]|promotion[|]([a-h][1-8]){2}[|][|](queen|rook|bishop|knight))[|][AB][|].{0,16}')
+          .matches('(topologyToggle[|][|][|]|(normal|capture|enPassant)[|]([a-h][1-8]){2}[|][|]|castle[|]([a-h][1-8]){2}[|]([a-h][1-8]){2}[|]|promotion[|]([a-h][1-8]){2}[|][|](queen|rook|bishop|knight))[|][AB][|][^|]{0,16}')
         && e.keys().hasOnly(['move', 'san', 'topology', 'timestamp'])
         && m.keys().hasOnly(['kind', 'from', 'to', 'promotion', 'castleRookFrom', 'castleRookTo']);
     }

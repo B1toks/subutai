@@ -150,7 +150,7 @@ Firestore перестає обчислювати правило після 1000
 | `game_starts` | `seed` int, `createdAt == request.time` | `quota` |
 | `feedback` | `createdAt == request.time`; `gameContext` — map лише з `outcome`, `moveCount`, `points`, `chess960Id`, з типами й межами | `quota` |
 | `mm_queue`, свій запис | create і update власника — одна форма (`queueEntryOk`): чотири ключі, `matchCode == null`, `createdAt == request.time` | `quota`, `v102` «R-10» |
-| `matches`, новий запис ходу (R-16) | `san` ≤ 16 символів (клієнт пише до 9), без власних полів у записі й у `move` | `rules` «denied (R-16)» |
+| `matches`, новий запис ходу (R-16) | `san` ≤ 16 символів без `\|` (клієнт пише до 9), без власних полів у записі й у `move` | `rules` «denied (R-16)» |
 | `users` (R-17) | `createdAt`, `lastActive` — `== request.time` при створенні й при зміні | `attacks` U6, U6b |
 | `displayNames` | `createdAt == request.time` при створенні й перезаписі (документ читає кожен) | `quota` |
 | `games` | `seed` число, `vsAI` bool, `opponentId` ≤ 128, `opponentName` ≤ 20, `matchCode` ≤ 8, `log.initialTopology` A/B, п'ять лічильників `moveQualityCounts` — int (`gameExtrasOk`, лише при create; документ читає кожен) | `quota` |
@@ -232,9 +232,9 @@ Firestore перестає обчислювати правило після 1000
 
 13. **Хід розміром ~1 МБ заморожував матч (R-16). Закрито для `/matches` у гілці безпеки 2026-12.**
     - Було: `moveEntryOk` перевіряв форму нового запису, але `san` лише як рядок, а власні поля запису чи ходу не перевіряв зовсім. Хід із `san` майже на мегабайт у вікні ~500 байт під лімітом документа впирав наступний запис у ліміт пам'яті правил, і матч назавжди лишався `active`.
-    - Тепер: `san` ≤ 16 символів (клієнт пише до 9, `a7→a8=Q`), запис — лише `move`, `san`, `topology`, `timestamp`, хід — лише `kind`, `from`, `to`, `promotion`, `castleRookFrom`, `castleRookTo`. Запас `expr-budget` після цього — у розділі «Запас до ліміту 1000 виразів».
+    - Тепер: `san` ≤ 16 символів і без `|` (клієнт пише до 9, `a7→a8=Q`). Без цього `|` в одному з полів перед `san` (`from: 'e2e4|||A|__proto__'`, `topology: 'A|zz'`) зсував решту рядка в 16 символів `san`, і регулярний вираз пропускав запис, який v1.2.1 відхиляв. Запис — лише `move`, `san`, `topology`, `timestamp`, хід — лише `kind`, `from`, `to`, `promotion`, `castleRookFrom`, `castleRookTo`. Запас `expr-budget` після цього — у розділі «Запас до ліміту 1000 виразів».
     - Лишається: `/games.log.moves` і `training_games.log.moves`. Правила не перебирають список, тож окремий запис там не обмежити (розділ «Квоти»).
-    - Тести: `rules` «denied (R-16)», `round2` M9.
+    - Тести: `rules` «denied (R-16)» (обидва), `round2` M9.
 14. **Профіль зі сміттям (R-17, доповнює п. 7). Закрито в гілці безпеки 2026-12.**
     - Було: `createdAt` і `lastActive` у `/users` без типу й розміру. Мегабайт сміття в профілі з топу лідерборда завантажував кожен відвідувач.
     - Тепер: при створенні профілю й при кожній зміні поля — `== request.time`. Клієнт і так пише `serverTimestamp()`. Як і лічильники, перевіряється лише зміна: профіль, де сміття вже лежить, далі зберігає партії, а саме сміття лишається (п. 9).

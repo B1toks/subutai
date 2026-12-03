@@ -1748,6 +1748,40 @@ describe('online: the match document the boards are built from', () => {
     assert.equal((await match(code)).log.moves.length, 1);
   });
 
+  // R-16 put the san at the end of the checked string; its part of the
+  // regex must not match '|', or a field before it can carry '|' and push
+  // the rest of the string into the san's 16 (found by the final review:
+  // all five landed on the R-16 commit; v1.2.1's rules refused the first
+  // four and never read the san).
+  it('denied (R-16): a "|" inside from, a rook square, the promotion, the topology or the san', async () => {
+    const { code, white, black } = await startMatch();
+    const ok = { move: { kind: 'normal', from: 'e2', to: 'e4' }, san: 'e2→e4', topology: 'A', timestamp: Date.now() };
+    const bad = [
+      ['from carries the rest', { ...ok, move: { kind: 'normal', from: 'e2e4|||A|__proto__', to: '' }, san: '' }],
+      ['topology A|zz', { ...ok, topology: 'A|zz' }],
+      ['promotion queen|B|x', { ...ok, move: { kind: 'promotion', from: 'e7', to: 'e8', promotion: 'queen|B|x' }, san: 'e7→e8=Q' }],
+      ['castle rook to f1||A|', { ...ok, move: { kind: 'castle', from: 'e1', to: 'g1', castleRookFrom: 'h1', castleRookTo: 'f1||A|' }, san: 'O-O' }],
+      ['san with |', { ...ok, san: 'e4|x' }],
+    ];
+    const landed = [];
+    for (const [what, entry] of bad) {
+      try {
+        await updateDoc(doc(as(white), 'matches', code), {
+          'log.moves': [entry], currentTurn: black, lastActivity: serverTimestamp(), turnStartedAt: serverTimestamp(),
+        });
+        landed.push(what);
+        await patch(`matches/${code}`, { 'log.moves': [], currentTurn: white });
+      } catch (e) {
+        if (e?.code !== 'permission-denied') throw e;
+      }
+    }
+    assert.deepEqual(landed, [], `landed: ${landed.join('; ')}`);
+    await updateDoc(doc(as(white), 'matches', code), {
+      'log.moves': [ok], currentTurn: black, lastActivity: serverTimestamp(), turnStartedAt: serverTimestamp(),
+    });
+    assert.equal((await match(code)).log.moves.length, 1);
+  });
+
   it('denied: the probe\'s broken documents as a seated player writes them — log.moves null, the start changed, an entry with no move and no stamp', async () => {
     const { code, white, black } = await startMatch();
     const fs = (uid) => doc(as(uid), 'matches', code);
