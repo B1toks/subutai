@@ -145,17 +145,19 @@ Firestore перестає обчислювати правило після 1000
 
 | Колекція | Що перевіряється тепер | Тест |
 |---|---|---|
-| `training_games` | `playerId == uid` автора; ключі `saveTrainingGame`; `seed` int; `log` = `{initialTopology: A/B, moves ≤ 900}`; `finalEvalFromWhite` число; `aiVersion` ≤ 40; `durationMs` 0…доба; `createdAt == request.time`. **Перехід до 2027-01-15:** запис без поля `playerId` (вкладка v1.2.1) ще проходить, решта перевірок діє (`trainingWriterOk`) | `quota` |
+| `training_games` | `playerId == uid` автора; ключі `saveTrainingGame`; `seed` int; `log` = `{initialTopology: A/B, moves ≤ 900}`; `finalEvalFromWhite` число; `aiVersion` ≤ 40; `durationMs` ≥ 0 (без стелі: прогін через ніч сну довший за добу); `createdAt == request.time`. **Перехід до 2027-01-15:** запис без поля `playerId` (вкладка v1.2.1) ще проходить, решта перевірок діє (`trainingWriterOk`) | `quota` |
 | `presence` | `lastSeen == request.time` (не «онлайн» з датою в майбутньому) | `quota` |
 | `game_starts` | `seed` int, `createdAt == request.time` | `quota` |
 | `feedback` | `createdAt == request.time`; `gameContext` — map лише з `outcome`, `moveCount`, `points`, `chess960Id`, з типами й межами | `quota` |
 | `mm_queue`, свій запис | create і update власника — одна форма (`queueEntryOk`): чотири ключі, `matchCode == null`, `createdAt == request.time` | `quota`, `v102` «R-10» |
 | `matches`, новий запис ходу (R-16) | `san` ≤ 16 символів (клієнт пише до 9), без власних полів у записі й у `move` | `rules` «denied (R-16)» |
 | `users` (R-17) | `createdAt`, `lastActive` — `== request.time` при створенні й при зміні | `attacks` U6, U6b |
+| `displayNames` | `createdAt == request.time` при створенні й перезаписі (документ читає кожен) | `quota` |
+| `games` | `seed` число, `vsAI` bool, `opponentId` ≤ 128, `opponentName` ≤ 20, `matchCode` ≤ 8 (`gameExtrasOk`; документ читає кожен) | `quota` |
 
 `quota.test.mjs` проганяє кожен «allowed» через функції застосунку двох клієнтів: цієї гілки і v1.2.1, який працює, коли rules публікуються (`old-client.mjs` бере тег). На rules `047a728` 38 його тестів «denied» падають, усі «allowed» проходять.
 
-**Присутність (R4).** Пульс пише `presence` раз на 2 хв лише тоді, коли відкрите лобі Online чи пошук Quick match (там показано «Online now»), а не на кожному екрані. На гравця: було 30–31 запис на годину на будь-якому екрані, тепер 30 на годину лише з відкритим лобі й 0 деінде. Проби годинника в живому матчі (`clockProbe.ts`) не змінювались: до 3 на старті й одна на 5 хв, не більше 20 за 30 хв.
+**Присутність (R4).** Пульс пише `presence` раз на 2 хв лише тоді, коли відкрите лобі Online чи пошук Quick match (там показано «Online now»), а не на кожному екрані. На гравця: було 30–31 запис на годину на будь-якому екрані, тепер 30 на годину лише з відкритим лобі й 0 деінде. Проби годинника в живому матчі (`clockProbe.ts`) не змінювались: до 3 на старті й одна на 5 хв, не більше 20 за 30 хв. Вони пишуть той самий `lastSeen`, тож гравці в матчі потрапляють в «Online now» з перервами: ~4,5 хв після проби з вікна 270 с, потім ~0,5 хв ні. Раніше їх рахував пульс на кожному екрані. Лічильник показує «є хтось поруч», а не точне число, тож це прийнято. Точно — окремий документ для проб (зміна клієнта й rules).
 
 **Ліміт частоти (лічильник на uid через `getAfter`): не зроблено.**
 - Ціна: кожен чесний запис `feedback` чи `training_games` стає двома (документ і лічильник у тій самій транзакції), плюс `getAfter` і порівняння часу в правилі.
@@ -271,7 +273,7 @@ Firestore перестає обчислювати правило після 1000
 4. **Опублікувати rules:** `npx.cmd firebase-tools deploy --only firestore:rules --config firebase.deploy.json --project subutai-chess`. Можна й до кроку 3: обидва клієнти під ними працюють. Після клієнта відкат простіший.
 5. **Чекати й дивитися метрики.** Firebase Console → App Check → APIs → Cloud Firestore і Authentication: частка «verified». Тиждень або довше, поки «unverified» не стане ≈0 (старі вкладки зникли), окрім власних скриптів.
 6. **Примусовий режим: спершу Cloud Firestore**, через кілька днів без скарг — **Authentication** (у Firebase вона ще позначена Preview). Діє до 15 хв після ввімкнення.
-7. **2027-01-15 або пізніше:** прибрати з `firestore.rules` гілку переходу в `trainingWriterOk` (лишити `d.get('playerId', null) == request.auth.uid`), прогнати `npm run test:rules` (тест «TRANSITION» тоді прибрати), опублікувати.
+7. **2027-01-15 або пізніше:** прибрати з `firestore.rules` гілку переходу в `trainingWriterOk` (лишити `d.get('playerId', null) == request.auth.uid`), прибрати з `tests/rules/quota.test.mjs` тест «TRANSITION» і випадок «allowed: a self-play game saved by v1.2.1» (з цієї дати він пропускається), прогнати `npm.cmd run test:rules`, опублікувати.
 
 Відкат:
 - Rules: знову опублікувати `firestore.rules` з `047a728`. Новий клієнт під ними працює.

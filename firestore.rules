@@ -269,15 +269,20 @@ service cloud.firestore {
       // QA-06 — a reservation is created only for the name the profile
       // takes in the same write; with oldNameReleased() that leaves one
       // reservation per uid.
+      // Security branch 2026-12: createdAt is the server's time (was any
+      // type and size, in a world-readable document; every client writes
+      // serverTimestamp()).
       allow create: if signedIn()
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+                    && request.resource.data.createdAt == request.time
                     && name.size() >= 1 && name.size() <= 40
                     && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayNameLower == name;
       allow update: if signedIn()
                     && resource.data.uid == request.auth.uid
                     && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+                    && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+                    && request.resource.data.createdAt == request.time;
       // Not the name the profile still shows: freed, it could be taken by
       // someone else while this profile keeps showing it.
       // R-11 — deleting a reservation that is not there is a no-op, and it
@@ -313,6 +318,10 @@ service cloud.firestore {
                     && request.resource.data.log.keys().hasOnly(['initialTopology', 'moves'])
                     && (!('durationMs' in request.resource.data)
                         || (request.resource.data.durationMs is number && request.resource.data.durationMs >= 0))
+                    // Security branch 2026-12: the fields of an online copy
+                    // and the seed, typed and bounded (were any value of up
+                    // to 1 MB, in a world-readable document).
+                    && gameExtrasOk(request.resource.data)
                     && plausiblePoints(request.resource.data.points, request.resource.data.moveCount,
                                        request.resource.data.get('gameMode', 'classic'))
                     // Server time: strongWinsOk() reads it as "when saved".
@@ -334,6 +343,16 @@ service cloud.firestore {
     // (hasOnly), typed, strings and lists with a ceiling, times the
     // server's (== request.time, not a date the writer picks). What they
     // cannot bound is listed under "Quota" in docs/FIRESTORE-RULES.md.
+
+    // What saveCompletedGame (seed, vsAI) and saveMultiplayerGameToGames
+    // (the opponent, the match code) write besides the checked fields.
+    function gameExtrasOk(d) {
+      return (!('seed' in d) || d.seed is number)
+        && (!('vsAI' in d) || d.vsAI is bool)
+        && (!('opponentId' in d) || str(d.opponentId, 128))
+        && (!('opponentName' in d) || str(d.opponentName, 20))
+        && (!('matchCode' in d) || str(d.matchCode, 8));
+    }
 
     match /game_starts/{id} {
       allow read: if signedIn();
@@ -405,10 +424,11 @@ service cloud.firestore {
                     && request.resource.data.finalEvalFromWhite is number
                     && str(request.resource.data.aiVersion, 40)
                     && request.resource.data.createdAt == request.time
+                    // a number, not negative; no ceiling: a self-play run
+                    // across a night's sleep is honestly longer than a day
                     && (!('durationMs' in request.resource.data)
                         || (request.resource.data.durationMs is number
-                            && request.resource.data.durationMs >= 0
-                            && request.resource.data.durationMs <= 86400000));
+                            && request.resource.data.durationMs >= 0));
       allow update, delete: if false;
     }
     // TRANSITION, remove on or after 2027-01-15 (docs/FIRESTORE-RULES.md,

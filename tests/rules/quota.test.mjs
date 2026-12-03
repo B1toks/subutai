@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { Timestamp, addDoc, collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
+import { Timestamp, addDoc, collection, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { PROJECT_ID, actAs, firestoreFor, terminateAll } from './client-stub.mjs';
 import { clientSrcAt } from './old-client.mjs';
 
@@ -81,9 +81,17 @@ const trainingDoc = (over = {}) => ({
   ...over,
 });
 
+// The transition for v1.2.1's training games ends on this date
+// (trainingWriterOk); its "allowed" test stops there, and both go away with
+// the branch (docs/FIRESTORE-RULES.md, deploy step 7).
+const TRANSITION_ENDS = Date.UTC(2027, 0, 15);
+
 describe('/training_games', () => {
   for (const [who, c] of CLIENTS) {
-    it(`allowed: a self-play game saved by ${who} (saveTrainingGame)`, async () => {
+    const over = who === 'v1.2.1' && Date.now() >= TRANSITION_ENDS;
+    it(`allowed: a self-play game saved by ${who} (saveTrainingGame)`, {
+      skip: over && 'the transition is over: remove trainingWriterOk\'s old branch and this case',
+    }, async () => {
       actAs('tara');
       await c.training.saveTrainingGame(trainingArgs);
       const [g] = await all('training_games');
@@ -106,9 +114,10 @@ describe('/training_games', () => {
     }
   });
 
-  it('allowed: the raw shape, with no durationMs', async () => {
+  it('allowed: the raw shape, with no durationMs, and a run longer than a day (a laptop that slept)', async () => {
     const { durationMs: _d, ...rest } = trainingDoc();
     await addDoc(collection(as('tara'), 'training_games'), rest);
+    await addDoc(collection(as('tara'), 'training_games'), trainingDoc({ durationMs: 3 * 86_400_000 }));
   });
 
   const bad = {
@@ -129,7 +138,6 @@ describe('/training_games', () => {
     'a log that is a string': { log: 'x' },
     'an eval that is a string': { finalEvalFromWhite: '12' },
     'a negative durationMs': { durationMs: -1 },
-    'a durationMs over a day': { durationMs: 86_400_001 },
     'a durationMs that is a string': { durationMs: '61000' },
   };
   for (const [what, over] of Object.entries(bad)) {
@@ -282,4 +290,61 @@ describe('/mm_queue: the owner\'s entry', () => {
     await setDoc(doc(as('carl'), 'mm_queue/quinn'), { matchCode: 'ABCDEF', claimedBy: 'carl' }, { merge: true });
     assert.equal((await read('mm_queue/quinn')).matchCode, 'ABCDEF');
   });
+});
+
+describe('/displayNames: createdAt (code review of the branch)', () => {
+  for (const [who, ref] of [['this branch', '../../src/firebase/auth.ts'], ['v1.2.1', new URL('firebase/auth.ts', V121).href]]) {
+    it(`allowed: ${who} claims a name and renames (claimDisplayName, changeDisplayName)`, async () => {
+      const { claimDisplayName, changeDisplayName } = await import(ref);
+      actAs('nina');
+      await claimDisplayName('nina', 'Nina');
+      await claimDisplayName('nina', 'Nina');
+      await changeDisplayName('nina', 'Nina', 'Ninette');
+      assert.equal((await read('displayNames/ninette')).uid, 'nina');
+    });
+  }
+  const claimWith = (createdAt) => {
+    const db = as('nina');
+    return runTransaction(db, async (tx) => {
+      tx.set(doc(db, 'displayNames', 'nina'), { uid: 'nina', createdAt });
+      tx.set(doc(db, 'users', 'nina'), {
+        uid: 'nina', displayName: 'Nina', displayNameLower: 'nina', createdAt: serverTimestamp(), lastActive: serverTimestamp(),
+      }, { merge: true });
+    });
+  };
+  for (const [what, v] of [['a megabyte string', 'x'.repeat(100_000)], ['1970', Timestamp.fromMillis(0)], ['a client date', Timestamp.now()]]) {
+    it(`denied: a reservation dated ${what}, created or rewritten`, async () => {
+      await denied(claimWith(v));
+      await claimWith(serverTimestamp());
+      await denied(setDoc(doc(as('nina'), 'displayNames/nina'), { uid: 'nina', createdAt: v }));
+    });
+  }
+});
+
+describe('/games: the extra fields (code review of the branch)', () => {
+  const moves = Array.from({ length: 19 }, () => e4);
+  const game = (over = {}) => ({
+    playerId: 'gina', playerName: 'Gina', chess960Id: 'RNBQKBNR', seed: 1_700_000_000_000, humanColor: 'white',
+    outcome: 'human-win', moveCount: 10, log: { initialTopology: 'A', moves }, vsAI: false,
+    opponentId: 'olga', opponentName: 'Olga', matchCode: 'ABC123', gameMode: 'classic',
+    points: { total: 0, moveCount: 10, counted: false, movePoints: 0, capturePoints: 0, qualityPoints: 0, rotationPoints: 0, outcomeBonus: 0 },
+    createdAt: serverTimestamp(), ...over,
+  });
+  it('allowed: an online copy as saveMultiplayerGameToGames writes it', async () => {
+    await setDoc(doc(as('gina'), 'games/mp-ABC123-gina'), game());
+  });
+  const bad = {
+    'an opponentName of 21': { opponentName: 'O'.repeat(21) },
+    'an opponentName of 100 000': { opponentName: 'O'.repeat(100_000) },
+    'an opponentId of 129': { opponentId: 'o'.repeat(129) },
+    'a matchCode of 9': { matchCode: 'ABCDEFGHI' },
+    'a seed that is a map': { seed: { blob: 'x'.repeat(1000) } },
+    'a seed that is a string': { seed: '1700000000000' },
+    'vsAI that is a string': { vsAI: 'x'.repeat(1000) },
+  };
+  for (const [what, over] of Object.entries(bad)) {
+    it(`denied: ${what}`, async () => {
+      await denied(setDoc(doc(as('gina'), 'games/mp-ABC123-gina'), game(over)));
+    });
+  }
 });
