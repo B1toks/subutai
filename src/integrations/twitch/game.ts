@@ -40,6 +40,13 @@ function pliesOf(s: SessionState): number {
   return (s.online?.game?.log ?? s.log).moves.length;
 }
 
+/** Which game is on the board: an online match by its code, else the solo
+ *  log. A match coming on or off the board, or one match after another,
+ *  is a new game for chat (fresh calls, unlocked), like a new solo log. */
+function gameKey(s: SessionState): string {
+  return s.online ? `match:${s.online.doc.code}` : s.log.id;
+}
+
 /**
  * Chat's game: T2 result calls (!white / !black / !draw, the latest per
  * viewer, locked after move PREDICTION_LOCK_MOVE) and the per-game
@@ -75,18 +82,21 @@ class TwitchGame {
     twitchChat.onStatus((status) => {
       const ch = twitchChat.getChannel();
       if (status !== 'connected' || ch === this.channel) return;
-      const had = this.channel !== null && this.predictions.votes.size > 0;
+      const switched = this.channel !== null;
       this.channel = ch;
-      if (had) {
+      if (switched) {
+        // The calls and the points were the other channel's viewers'.
         this.predictions.votes.clear();
+        moveVoting.resetScores();
         this.emit('calls');
       }
     });
     const refresh = () => {
       const s = store.getState();
-      if (s.log.id !== this.logId) {
+      const key = gameKey(s);
+      if (key !== this.logId) {
         const first = this.logId === null;
-        this.logId = s.log.id;
+        this.logId = key;
         this.result = null;
         if (!first) {
           this.predictions = emptyPredictions();

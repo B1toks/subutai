@@ -62,15 +62,20 @@ const SEEN_IDS = 500;
 /** A Twitch login: what a channel or a nick can be. */
 const LOGIN = /^[a-z0-9_]{1,25}$/;
 
+/** twitch.tv paths whose channel is the second segment
+ *  (twitch.tv/popout/<channel>/chat, /moderator/<channel>, /embed/...). */
+const ROUTES = ['popout', 'moderator', 'embed'];
+
 /** The channel a typed name, "#name" or a twitch.tv link means; null if it
  *  cannot be a Twitch login (it also goes into the JOIN line as is). */
 export function channelName(raw: string): string | null {
-  const ch = raw
-    .trim()
-    .toLowerCase()
-    .replace(/^.*twitch\.tv\//, '')
-    .replace(/^#/, '')
-    .replace(/[/?#].*$/, '');
+  let ch = raw.trim().toLowerCase();
+  const link = /twitch\.tv\/([^?#]*)/.exec(ch);
+  if (link) {
+    const parts = link[1].split('/').filter(Boolean);
+    ch = (ROUTES.includes(parts[0]) ? parts[1] : parts[0]) ?? '';
+  }
+  ch = ch.replace(/^#/, '');
   return LOGIN.test(ch) ? ch : null;
 }
 
@@ -260,6 +265,10 @@ export class TwitchChatClient {
     if (this.joinTimer) clearTimeout(this.joinTimer);
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.joinTimer = this.reconnectTimer = null;
+    this.closeSocket();
+  }
+
+  private closeSocket() {
     const ws = this.ws;
     this.ws = null;
     if (ws) {
@@ -300,7 +309,9 @@ export class TwitchChatClient {
       this.ws = null;
       this.lost();
     };
-    this.joinTimer = setTimeout(() => this.joinTimedOut(), JOIN_TIMEOUT_MS);
+    // One deadline per connect: a socket replaced before the JOIN (a
+    // RECONNECT) keeps the timer already running.
+    this.joinTimer ??= setTimeout(() => this.joinTimedOut(), JOIN_TIMEOUT_MS);
   }
 
   /** No 366 in time. A first connect stops with the reason; a reconnect
@@ -368,13 +379,26 @@ export class TwitchChatClient {
         this.setStatus('connected');
         return;
       case 'RECONNECT': // Twitch is about to drop this socket: move now
-        this.stop();
-        if (this.joined) this.retry(250);
-        else this.open();
+        if (this.joined) {
+          this.stop();
+          this.retry(250);
+        } else {
+          // Not joined yet: a new socket in a second, within the same
+          // first-connect deadline (no loop, and the timeout still fires).
+          this.closeSocket();
+          if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = null;
+            this.open();
+          }, 1000);
+        }
         return;
       case 'NOTICE':
-        if (!this.joined && /suspended|banned|not_found|does not exist/i.test(`${p.tags['msg-id']} ${p.trailing}`)) {
+        // A channel suspended or gone, on the first JOIN or on a rejoin
+        // after a reconnect: stop, say so, do not retry.
+        if (/suspended|banned|not_found|does not exist/i.test(`${p.tags['msg-id']} ${p.trailing}`)) {
           this.stop();
+          this.joined = false;
           this.setStatus('error', `#${this.channel} is suspended or does not exist.`);
         }
         return;

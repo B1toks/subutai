@@ -16,7 +16,7 @@ export type Twitch = typeof import('./twitch');
 
 function lazily<T extends { connect(): void }>(on: boolean, load: () => Promise<T>) {
   let loaded: T | null = null;
-  let loading: Promise<T> | null = null;
+  let loading: Promise<T | null> | null = null;
   const listeners = new Set<() => void>();
   const get = () => loaded;
   const subscribe = (cb: () => void) => {
@@ -26,8 +26,10 @@ function lazily<T extends { connect(): void }>(on: boolean, load: () => Promise<
     };
   };
   return {
-    /** Starts loading it; null without the flag. */
-    load(): Promise<T> | null {
+    /** Starts loading it; null without the flag. A failed fetch (a stale
+     *  chunk after a deploy, offline) resolves null and the next call
+     *  tries again. */
+    load(): Promise<T | null> | null {
       if (!on) {
         // The dev console seams (__twitchChat, __moveVoting, __beatEngine...)
         // are set as their modules load, so a dev build loads them anyway,
@@ -35,12 +37,15 @@ function lazily<T extends { connect(): void }>(on: boolean, load: () => Promise<
         if (import.meta.env.DEV) void load();
         return null;
       }
-      return (loading ??= load().then((m) => {
-        m.connect();
-        loaded = m;
-        for (const l of listeners) l();
-        return m;
-      }));
+      return (loading ??= load().then(
+        (m) => {
+          m.connect();
+          loaded = m;
+          for (const l of listeners) l();
+          return m;
+        },
+        () => (loading = null),
+      ));
     },
     /** It once loaded; null before, and always without the flag. */
     get,

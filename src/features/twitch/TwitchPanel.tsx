@@ -413,7 +413,7 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
             {status === 'connecting' ? 'Connecting…' : 'Connect'}
           </button>
           {status === 'connecting' && (
-            <button type="button" className="twitch-mode-pill" style={{ flex: '0 0 auto', padding: '0 12px' }} onClick={disconnect}>
+            <button type="button" className="twitch-mode-pill" style={SESSION_BTN} onClick={disconnect}>
               Cancel
             </button>
           )}

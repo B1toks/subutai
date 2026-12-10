@@ -4,7 +4,7 @@ import { createStore } from '../../session/store';
 import { createSession, step } from '../../session/step';
 import type { Action, SessionEvent, SessionState } from '../../session/types';
 import { CHAT_BOTS, countsAsVoter } from './bots';
-import { JOIN_TIMEOUT_MS, twitchChat, type TwitchChatMessage, type TwitchModeration } from './chat';
+import { channelName, JOIN_TIMEOUT_MS, twitchChat, type TwitchChatMessage, type TwitchModeration } from './chat';
 import { twitchGame, type TwitchGameChange } from './game';
 import { moveVoting } from './moveVoting';
 import { PREDICTION_LOCK_PLIES } from './predictions';
@@ -302,6 +302,73 @@ describe('connecting', () => {
     vi.advanceTimersByTime(60_000);
     expect(FakeSocket.all).toEqual([a, b]);
     expect(twitchChat.getChannel()).toBe('second');
+  });
+});
+
+describe('after the review', () => {
+  const joinLine = (ch: string) => `:x.tmi.twitch.tv 366 justinfan1 #${ch} :End of /NAMES list`;
+
+  it('channel links: the channel, not the route name', () => {
+    expect(channelName('https://www.twitch.tv/popout/MyChannel/chat?popout=')).toBe('mychannel');
+    expect(channelName('twitch.tv/moderator/mychannel')).toBe('mychannel');
+    expect(channelName('https://www.twitch.tv/embed/mychannel/chat?parent=x')).toBe('mychannel');
+    expect(channelName('https://twitch.tv/mychannel?tt_medium=x')).toBe('mychannel');
+    expect(channelName('#MyChannel')).toBe('mychannel');
+    expect(channelName('twitch.tv/')).toBeNull();
+  });
+
+  it('a channel suspended while reconnecting stops with an error instead of retrying forever', () => {
+    twitchChat.connect('soon_gone');
+    let ws = FakeSocket.last();
+    ws.open();
+    ws.receive([joinLine('soon_gone')]);
+    ws.drop();
+    vi.advanceTimersByTime(1_500);
+    ws = FakeSocket.last();
+    ws.open();
+    ws.receive(['@msg-id=msg_channel_suspended :tmi.twitch.tv NOTICE #soon_gone :This channel does not exist or has been suspended.']);
+    expect(twitchChat.getStatus()).toBe('error');
+    const n = FakeSocket.all.length;
+    vi.advanceTimersByTime(120_000);
+    expect(FakeSocket.all.length).toBe(n);
+  });
+
+  it('RECONNECT before the JOIN: a new socket a second later, and the first-connect deadline still holds', () => {
+    twitchChat.connect('busy');
+    FakeSocket.last().open();
+    vi.advanceTimersByTime(4_000);
+    FakeSocket.last().receive([':tmi.twitch.tv RECONNECT']);
+    expect(FakeSocket.all.length).toBe(1);
+    vi.advanceTimersByTime(1_000);
+    expect(FakeSocket.all.length).toBe(2);
+    FakeSocket.last().open();
+    FakeSocket.last().receive([':tmi.twitch.tv RECONNECT']);
+    vi.advanceTimersByTime(5_000); // 10 s since connect()
+    expect(twitchChat.getStatus()).toBe('error');
+    expect(live()).toEqual([]);
+  });
+
+  it('Disconnect during a vote round lets the bot move at once', async () => {
+    const store = createStore<SessionState, Action, SessionEvent>(
+      createSession({ initial: createStartingPosition(3), seed: 3, now: 0 }),
+      step,
+    );
+    twitchChat.connect('quick');
+    FakeSocket.last().open();
+    FakeSocket.last().receive([joinLine('quick')]);
+    moveVoting.setMode('chat');
+    const s = store.getState();
+    const chosen = s.legal.find((m) => m.from && m.to)!;
+    let done = false;
+    const played = moveVoting.gate(s.board, [...s.legal], chosen).then((m) => ((done = true), m));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(moveVoting.getRound()).not.toBeNull();
+    twitchChat.disconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+    expect(await played).toBe(chosen);
+    expect(moveVoting.getRound()).toBeNull();
+    moveVoting.setMode('off');
   });
 });
 

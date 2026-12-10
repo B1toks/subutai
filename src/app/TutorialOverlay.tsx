@@ -21,7 +21,7 @@ import { Icon } from '../components/Icon';
  * in App.tsx; a step whose target is missing (e.g. roulette panel not
  * mounted) falls back to a centered card so the tour never breaks. */
 
-import { MUSIC_UI } from '../featureFlags';
+import { MUSIC_UI, TWITCH_UI } from '../featureFlags';
 
 interface TourStep {
   /** [data-tour] attribute value; omit for a centered card. */
@@ -127,9 +127,19 @@ const STEPS: TourStep[] = [
 ];
 
 /** The music dock is hidden for now (featureFlags.ts): no tour stop for
- *  it, and the copy does not mention it. */
-function withoutMusic(steps: TourStep[]): TourStep[] {
-  return MUSIC_UI ? steps : steps.filter((s) => s.target !== 'music');
+ *  it, and the copy does not mention it. A build without Twitch
+ *  (VITE_TWITCH_UI=0) drops its stop and its mention too. */
+function withoutHidden(steps: TourStep[]): TourStep[] {
+  let out = MUSIC_UI ? steps : steps.filter((s) => s.target !== 'music');
+  if (!TWITCH_UI) {
+    out = out
+      .filter((s) => s.target !== 'twitch')
+      .map((s) => ({
+        ...s,
+        body: s.body.replace(/^Twitch chat, (.)/, (_, c: string) => c.toUpperCase()).replace('Twitch chat, ', ''),
+      }));
+  }
+  return out;
 }
 
 /**
@@ -206,7 +216,7 @@ export function TutorialOverlay({ onClose }: TutorialOverlayProps) {
   // Chosen once, when the tour opens: switching step lists mid-tour
   // because a phone was rotated would renumber the steps under the user.
   const [steps] = useState<TourStep[]>(() =>
-    typeof window !== 'undefined' && window.innerWidth <= 720 ? withoutMusic(STEPS_MOBILE) : withoutMusic(STEPS),
+    typeof window !== 'undefined' && window.innerWidth <= 720 ? withoutHidden(STEPS_MOBILE) : withoutHidden(STEPS),
   );
 
   const step = steps[stepIdx];

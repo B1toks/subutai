@@ -195,6 +195,8 @@ class MoveVotingStore {
    *  the round opens so the resolve can classify the played move. */
   private guessTypeByFrom = new Map<string, string>();
   private clearTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Ends gate()'s wait early when its round is cancelled. */
+  private wakeGate: (() => void) | null = null;
   // M.13 — coalesce round emits. Busy channels fire 50+ votes/sec; one
   // setRound per vote was a render storm that froze the panel and made
   // the scoring look "stuck". We batch and flush at most ~7×/sec.
@@ -308,19 +310,29 @@ class MoveVotingStore {
     this.votes.clear();
     this.voterMeta.clear();
     this.voteMsg.clear();
-    this.round = {
+    const opened: VoteRound = {
       mode,
       candidates,
       counts: candidates.map(() => 0),
       endsAt: Date.now() + VOTE_WINDOW_MS,
       revealIdx: null,
     };
+    this.round = opened;
     this.emitRound();
 
-    await new Promise((r) => setTimeout(r, VOTE_WINDOW_MS));
+    // The window, or less: a cancel (Disconnect, a channel switch) wakes
+    // it, and the bot plays its own move at once.
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, VOTE_WINDOW_MS);
+      this.wakeGate = () => {
+        clearTimeout(t);
+        r();
+      };
+    });
+    this.wakeGate = null;
 
     const round = this.round;
-    if (!round) return chosenMove; // disconnected mid-round
+    if (round !== opened) return chosenMove; // cancelled mid-round
 
     let finalIdx: number;
     if (mode === 'predict') {
@@ -618,6 +630,7 @@ class MoveVotingStore {
     this.voterMeta.clear();
     this.voteMsg.clear();
     this.emitRound();
+    this.wakeGate?.();
   }
 
   private ingest(msg: TwitchChatMessage) {
