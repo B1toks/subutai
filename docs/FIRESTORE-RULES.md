@@ -268,8 +268,8 @@ Firestore перестає обчислювати правило після 1000
 
 Кроки (усе робить власник; з агентської сесії нічого не публікується):
 
-0. **reCAPTCHA v3.** google.com/recaptcha/admin/create: тип v3, домен `subutai.honchar.dev`. Вийдуть ключ сайту (публічний) і секретний ключ. `localhost` не додавати.
-1. **Firebase Console → App Check → Apps.** Веб-застосунок → reCAPTCHA → вставити **секретний** ключ. TTL лишити 1 день. Примусовий режим не вмикати.
+0. **Ключ reCAPTCHA** для домену `subutai.honchar.dev` (`localhost` не додавати). Ключ сайту публічний.
+1. **Firebase Console → App Check → Apps.** Веб-застосунок → **Fraud Defense** (колишній reCAPTCHA Enterprise) → ключ сайту. TTL токена поставити 1 день: один токен — одна оцінка, безкоштовно 10 000 на місяць. Класичний reCAPTCHA консоль більше не реєструє («deprecated»), тому клієнт з v1.3.1 бере `ReCaptchaEnterpriseProvider`. Примусовий режим не вмикати.
 2. **Vercel → Project → Settings → Environment Variables.** `VITE_APPCHECK_SITE_KEY` = **ключ сайту**, середовище Production (Preview — лише якщо його домен є в ключі reCAPTCHA).
 3. **Злити гілку в `main` і задеплоїти клієнт.** Перевірити на проді: у DevTools → Network є запит до `content-firebaseappcheck.googleapis.com` з відповіддю 200, у консолі немає порушень CSP.
 4. **Опублікувати rules:** `npx.cmd firebase-tools deploy --only firestore:rules --config firebase.deploy.json --project subutai-chess`. Можна й до кроку 3: обидва клієнти під ними працюють. Після клієнта відкат простіший.

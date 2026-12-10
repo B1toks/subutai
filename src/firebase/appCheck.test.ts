@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const started = vi.hoisted(() => [] as { key: string; refresh: boolean }[]);
 vi.mock('firebase/app-check', () => ({
-  ReCaptchaV3Provider: class {
+  ReCaptchaEnterpriseProvider: class {
     key: string;
     constructor(key: string) {
       this.key = key;
@@ -22,7 +22,7 @@ describe('App Check switch', () => {
     started.length = 0;
   });
 
-  it('a production build with the site key starts it, reCAPTCHA v3, tokens refreshed', () => {
+  it('a production build with the site key starts it, reCAPTCHA Enterprise (Fraud Defense), tokens refreshed', () => {
     expect(appCheckSiteKey({ ...prod, VITE_APPCHECK_SITE_KEY: KEY })).toBe(KEY);
     expect(startAppCheck({} as never, { ...prod, VITE_APPCHECK_SITE_KEY: ` ${KEY} ` })).toBe(true);
     expect(started).toEqual([{ key: KEY, refresh: true }]);

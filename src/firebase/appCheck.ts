@@ -1,5 +1,5 @@
 import type { FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 /* App Check for Firestore and Auth (security branch 2026-12).
  *
@@ -9,12 +9,14 @@ import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
  * once the owner turns on enforcement in the Firebase console, Firestore
  * and Auth refuse a request without one.
  *
- * Provider: reCAPTCHA v3 (ReCaptchaV3Provider), not reCAPTCHA Enterprise,
- * so the project stays on the free Spark plan with no billing account:
- * Enterprise is free for 10 000 assessments a month and billed past that,
- * while a v3 key over its quota answers with a fixed score instead of
- * failing or billing. A v3 token lives a day by default (Enterprise: an
- * hour), so a player costs about one assessment a day.
+ * Provider: reCAPTCHA Enterprise (Google Cloud Fraud Defense),
+ * ReCaptchaEnterpriseProvider. The Firebase console no longer registers
+ * a classic reCAPTCHA v3 secret ("reCAPTCHA Classic is deprecated"), so
+ * the app is registered with Fraud Defense, and the same site key works
+ * there (checked on prod 2026-12-10: exchangeRecaptchaEnterpriseToken
+ * answered 200). Fraud Defense is free for 10 000 assessments a month;
+ * one token is one assessment, so the token TTL in the console (App Check
+ * -> Apps -> Fraud Defense) sets the cost: a day per player, not an hour.
  *
  * On only when all of these hold, so dev, the emulator stand and the
  * e2e specs (a dev server, or a build without the key) never start it:
@@ -45,7 +47,7 @@ export function startAppCheck(app: FirebaseApp, env: AppCheckEnv): boolean {
   const key = appCheckSiteKey(env);
   if (!key) return false;
   initializeAppCheck(app, {
-    provider: new ReCaptchaV3Provider(key),
+    provider: new ReCaptchaEnterpriseProvider(key),
     isTokenAutoRefreshEnabled: true,
   });
   return true;
