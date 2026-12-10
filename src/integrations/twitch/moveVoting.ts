@@ -26,7 +26,7 @@
 
 import type { BoardState, Move } from '../../engine';
 import { computeSAN } from '../../recording/log';
-import { twitchChat, type TwitchChatMessage } from './chat';
+import { twitchChat, type TwitchChatMessage, type TwitchModeration } from './chat';
 
 export type VoteMode = 'off' | 'predict' | 'chat' | 'chatvsbot' | 'guess';
 
@@ -181,6 +181,8 @@ class MoveVotingStore {
   /** nick → candidate idx for the live round. */
   private votes = new Map<string, number>();
   private voterMeta = new Map<string, { displayName: string; color: string }>();
+  /** nick → the message their live vote came in (for CLEARMSG). */
+  private voteMsg = new Map<string, string>();
   private scores = new Map<string, ViewerScore>();
   private roundCbs: RoundCb[] = [];
   private scoresCbs: ScoresCb[] = [];
@@ -203,6 +205,14 @@ class MoveVotingStore {
     // Votes arrive through the same anonymous chat connection the
     // panel displays. Only counted while a round is open.
     twitchChat.onMessage((msg) => this.ingest(msg));
+    // A moderator's ban, timeout or deletion takes the vote back.
+    twitchChat.onModeration((e) => this.moderate(e));
+    // Disconnected (Disconnect, a channel switch, a failed connect): an
+    // open round has no chat left to vote, so it ends unplayed — gate()
+    // then plays the bot's own move. A reconnect keeps it.
+    twitchChat.onStatus((status) => {
+      if (status === 'idle' || status === 'error') this.cancelRound();
+    });
   }
 
   getMode(): VoteMode {
@@ -297,6 +307,7 @@ class MoveVotingStore {
 
     this.votes.clear();
     this.voterMeta.clear();
+    this.voteMsg.clear();
     this.round = {
       mode,
       candidates,
@@ -380,6 +391,7 @@ class MoveVotingStore {
 
     this.votes.clear();
     this.voterMeta.clear();
+    this.voteMsg.clear();
     const round: VoteRound = {
       mode: 'chatvsbot',
       candidates: [],
@@ -504,6 +516,7 @@ class MoveVotingStore {
     if (allowRotate) this.sanIndex.set('rotate', ROTATE_CANDIDATE);
     this.votes.clear();
     this.voterMeta.clear();
+    this.voteMsg.clear();
     this.round = {
       mode: 'guess',
       candidates: [],
@@ -603,12 +616,15 @@ class MoveVotingStore {
     this.round = null;
     this.votes.clear();
     this.voterMeta.clear();
+    this.voteMsg.clear();
     this.emitRound();
   }
 
   private ingest(msg: TwitchChatMessage) {
     const round = this.round;
     if (!round || round.revealIdx !== null) return;
+    // The channel's own account and the chat bots do not vote (bots.ts).
+    if (!msg.voter) return;
     let idx: number;
     if (round.freeform) {
       // R10 — moveKey handles chess notation; the plain-word fallback
@@ -633,9 +649,33 @@ class MoveVotingStore {
     const prev = this.votes.get(msg.nick);
     if (prev !== undefined) round.counts[prev]--;
     this.votes.set(msg.nick, idx);
+    this.voteMsg.set(msg.nick, msg.id);
     this.voterMeta.set(msg.nick, { displayName: msg.displayName, color: msg.color });
     round.counts[idx]++;
     this.emitRoundThrottled(); // M.13 — coalesce vote-count updates
+  }
+
+  /** CLEARCHAT on a viewer: their vote in the open round goes; a ban also
+   *  takes them off the leaderboard (a timeout keeps the points earned).
+   *  CLEARMSG: the vote goes if that message is their current vote. */
+  private moderate(e: TwitchModeration) {
+    if (e.kind === 'clearUser') {
+      this.dropVote(e.nick);
+      if (e.ban && this.scores.delete(e.nick)) this.emitScores();
+    } else if (e.kind === 'clearMsg' && this.voteMsg.get(e.nick) === e.id) {
+      this.dropVote(e.nick);
+    }
+  }
+
+  private dropVote(nick: string) {
+    const round = this.round;
+    const idx = this.votes.get(nick);
+    if (!round || round.revealIdx !== null || idx === undefined) return;
+    round.counts[idx]--;
+    this.votes.delete(nick);
+    this.voteMsg.delete(nick);
+    this.voterMeta.delete(nick);
+    this.emitRoundThrottled();
   }
 
   private addPoints(nick: string, displayName: string, color: string, pts: number) {

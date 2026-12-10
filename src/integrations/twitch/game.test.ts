@@ -17,6 +17,7 @@ const say = (nick: string, text: string): TwitchChatMessage => ({
   color: '',
   text,
   ts: 0,
+  voter: true,
 });
 
 describe('twitchGame', () => {

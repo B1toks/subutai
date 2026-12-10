@@ -6,6 +6,10 @@ import { moveVoting } from './moveVoting';
 import {
   applyPrediction,
   emptyPredictions,
+  lockPredictions,
+  PREDICTION_LOCK_PLIES,
+  removeCaller,
+  removeCallMessage,
   tally,
   winnersFor,
   type GameResult,
@@ -13,7 +17,9 @@ import {
 } from './predictions';
 
 type SessionStore = Store<SessionState, Action, SessionEvent>;
-export type TwitchGameChange = 'newGame' | 'ended';
+/** A new game, the calls locked (T1), a call removed by a moderator or a
+ *  channel switch, the game's end. */
+export type TwitchGameChange = 'newGame' | 'locked' | 'calls' | 'ended';
 
 /** How the game on the board ended, as chat predicts it; null while it runs.
  *  Who won is winnerOf's (features/endgame/result.ts, as the board's own
@@ -28,12 +34,20 @@ export function resultOf(s: SessionState): GameResult | null {
   return winnerOf(status, board.sideToMove) ?? (status.startsWith('draw') ? 'draw' : null);
 }
 
+/** How many plies the game on the board has (the online match's, while
+ *  one is on it). */
+function pliesOf(s: SessionState): number {
+  return (s.online?.game?.log ?? s.log).moves.length;
+}
+
 /**
  * Chat's game: T2 result calls (!white / !black / !draw, the latest per
- * viewer) and the per-game leaderboard. It follows the session, so the
- * game on the board drives it, not the panel: a new game (another log)
- * clears the calls and the scores; the end of the game awards +3 to
- * whoever called it. TwitchPanel shows it.
+ * viewer, locked after move PREDICTION_LOCK_MOVE) and the per-game
+ * leaderboard. It follows the session, so the game on the board drives
+ * it, not the panel: a new game (another log) clears the calls and the
+ * scores; the end of the game awards +3 to whoever called it. A ban, a
+ * timeout or a deleted call takes the call away; a switch to another
+ * channel clears them. TwitchPanel shows it.
  */
 class TwitchGame {
   private predictions = emptyPredictions();
@@ -41,6 +55,7 @@ class TwitchGame {
   private result: GameResult | null = null;
   private listeners = new Set<(what: TwitchGameChange) => void>();
   private following = false;
+  private channel: string | null = null;
 
   /** Starts following the session and chat (connect()), once. */
   follow(store: SessionStore): void {
@@ -48,6 +63,24 @@ class TwitchGame {
     this.following = true;
     twitchChat.onMessage((msg) => {
       applyPrediction(this.predictions, msg);
+    });
+    twitchChat.onModeration((e) => {
+      const removed =
+        e.kind === 'clearUser'
+          ? removeCaller(this.predictions, e.nick)
+          : e.kind === 'clearMsg' && removeCallMessage(this.predictions, e.nick, e.id);
+      if (removed) this.emit('calls');
+    });
+    // Calls made in one channel do not carry over to the next.
+    twitchChat.onStatus((status) => {
+      const ch = twitchChat.getChannel();
+      if (status !== 'connected' || ch === this.channel) return;
+      const had = this.channel !== null && this.predictions.votes.size > 0;
+      this.channel = ch;
+      if (had) {
+        this.predictions.votes.clear();
+        this.emit('calls');
+      }
     });
     const refresh = () => {
       const s = store.getState();
@@ -60,6 +93,9 @@ class TwitchGame {
           moveVoting.resetScores();
           this.emit('newGame');
         }
+      }
+      if (pliesOf(s) >= PREDICTION_LOCK_PLIES && lockPredictions(this.predictions)) {
+        this.emit('locked');
       }
       const result = resultOf(s);
       if (result !== this.result) {
@@ -79,12 +115,17 @@ class TwitchGame {
     return tally(this.predictions);
   }
 
+  /** The calls are closed for this game (T1). */
+  isLocked(): boolean {
+    return this.predictions.locked;
+  }
+
   /** How the game ended; null while it runs. */
   getResult(): GameResult | null {
     return this.result;
   }
 
-  /** A new game, or the game's end. */
+  /** A new game, the lock, a call removed, or the game's end. */
   onChange(cb: (what: TwitchGameChange) => void): () => void {
     this.listeners.add(cb);
     return () => {

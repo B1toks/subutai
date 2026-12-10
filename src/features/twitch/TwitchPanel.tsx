@@ -11,6 +11,7 @@ import {
   type VoteMode,
   type VoteRound,
 } from '../../integrations/twitch/moveVoting';
+import { PREDICTION_LOCK_MOVE } from '../../integrations/twitch/predictions';
 import { loadEmoteMap, type EmoteMap } from '../../integrations/twitch/seventv';
 import { dockLayout, DOCK_WIDTH } from '../../ui/dockLayout';
 import { localData, LOCAL_KEYS } from '../../infra/localData';
@@ -107,12 +108,15 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
   const [scores, setScores] = useState<ViewerScore[]>(() => moveVoting.getScores());
   // Shown once the game has ended, until the next one.
   const [showLeaderboard, setShowLeaderboard] = useState(() => twitchGame.getResult() !== null);
+  // T1 — the result calls close after move PREDICTION_LOCK_MOVE.
+  const [callsLocked, setCallsLocked] = useState(() => twitchGame.isLocked());
   const [emotes, setEmotes] = useState<EmoteMap | null>(null);
   // M.13 — dock to the RIGHT edge (Spotify left, chat right stream layout).
   const [dockedRight, setDockedRight] = useState(() => {
     try { return localData.get(LOCAL_KEYS.twitchDocked) === '1'; } catch { return false; }
   });
   const feedRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   // R3 — reserve a right column in the app layout while docked on desktop
   // so the board and shell slide clear of the stream panel. Mobile
@@ -141,6 +145,22 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
       setStatus(s);
       setStatusDetail(detail ?? '');
     });
+    // T2 — a moderator's action reaches the overlay too: a ban or a
+    // timeout takes the viewer's messages away, a deleted message goes,
+    // a cleared chat empties the feed.
+    const offModeration = twitchChat.onModeration((e) => {
+      const keep =
+        e.kind === 'clearAll'
+          ? () => false
+          : e.kind === 'clearUser'
+            ? (m: TwitchChatMessage) => m.nick !== e.nick
+            : (m: TwitchChatMessage) => m.id !== e.id;
+      pendingRef.current = pendingRef.current.filter(keep);
+      setMessages((cur) => {
+        const next = cur.filter(keep);
+        return next.length === cur.length ? cur : next;
+      });
+    });
     const flush = setInterval(() => {
       if (pendingRef.current.length === 0) return;
       const batch = pendingRef.current;
@@ -154,6 +174,7 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
     return () => {
       offMsg();
       offStatus();
+      offModeration();
       clearInterval(flush);
     };
   }, []);
@@ -179,9 +200,10 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
   // history stays. Game ended: the result calls are scored, the board shown.
   useEffect(
     () =>
-      twitchGame.onChange((what) => {
+      twitchGame.onChange(() => {
         setCounts(twitchGame.counts());
-        setShowLeaderboard(what === 'ended');
+        setCallsLocked(twitchGame.isLocked());
+        setShowLeaderboard(twitchGame.getResult() !== null);
       }),
     [],
   );
@@ -267,10 +289,31 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
     try {
       localData.set(CHANNEL_KEY, ch);
     } catch { /* private mode */ }
+    pendingRef.current = [];
     setMessages([]);
     setEmotes(null);
     twitchChat.connect(ch);
   }
+
+  // T3 — leave the channel. The feed stays until the next connect; an open
+  // vote round ends (moveVoting), the bot plays its own move.
+  function disconnect() {
+    twitchChat.disconnect();
+  }
+
+  // T3 — another channel: leave this one, then type the new name.
+  const focusInputRef = useRef(false);
+  function changeChannel() {
+    focusInputRef.current = true;
+    twitchChat.disconnect();
+  }
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!focusInputRef.current || !el) return;
+    focusInputRef.current = false;
+    el.focus();
+    el.select();
+  }, [status]);
 
   function pickMode(m: VoteMode) {
     moveVoting.setMode(m);
@@ -288,6 +331,9 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
   }
 
   const connected = status === 'connected';
+  // Joined, or briefly lost and coming back: the panel keeps the chat.
+  const joined = connected || status === 'reconnecting';
+  const channel = twitchChat.getChannel();
   const secondsLeft = round && round.revealIdx === null
     ? Math.max(0, Math.ceil((round.endsAt - roundNow) / 1000))
     : 0;
@@ -318,9 +364,6 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
         <span className="twitch-panel-title">
           <Icon icon={GripVertical} size="sm" aria-hidden />
           <Icon icon={Cast} size="md" aria-hidden /> Twitch
-          {connected && twitchChat.getChannel() && (
-            <span className="twitch-channel-name">#{twitchChat.getChannel()}</span>
-          )}
         </span>
         <span className="twitch-header-actions">
           <button
@@ -344,12 +387,14 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
         </span>
       </div>
 
-      {!connected && (
+      {!joined && (
         <div className="twitch-connect-row">
           <input
+            ref={inputRef}
             type="text"
             className="twitch-channel-input"
             placeholder="channel name"
+            aria-label="Twitch channel name"
             value={channelInput}
             onChange={(e) => setChannelInput(e.target.value)}
             onKeyDown={(e) => {
@@ -364,17 +409,32 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
           >
             {status === 'connecting' ? 'Connecting…' : 'Connect'}
           </button>
+          {status === 'connecting' && (
+            <button type="button" className="twitch-mode-pill" style={{ flex: '0 0 auto', padding: '0 12px' }} onClick={disconnect}>
+              Cancel
+            </button>
+          )}
         </div>
       )}
       {status === 'error' && (
-        <div className="twitch-status twitch-status-error">{statusDetail || 'Connection error'}</div>
-      )}
-      {status === 'connecting' && statusDetail && (
-        <div className="twitch-status">{statusDetail}</div>
+        <div className="twitch-status twitch-status-error" role="alert">{statusDetail || 'Connection error'}</div>
       )}
 
-      {connected && (
+      {joined && (
         <>
+          {/* T3 — the channel, whether it is live, and the way out */}
+          <div className="twitch-mode-row" aria-label="Twitch channel">
+            <span className="twitch-channel-name" role="status" style={{ flex: 2, alignSelf: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              #{channel}
+              {status === 'reconnecting' && ' · reconnecting…'}
+            </span>
+            <button type="button" className="twitch-mode-pill" onClick={changeChannel} aria-label="Change channel" title="Leave this channel and type another">
+              Change
+            </button>
+            <button type="button" className="twitch-mode-pill" onClick={disconnect} title="Leave the channel">
+              Disconnect
+            </button>
+          </div>
           {/* T4 — move-vote mode selector */}
           <div className="twitch-mode-row" role="radiogroup" aria-label="Move voting mode">
             {(['off', 'predict', 'chat', 'chatvsbot', 'guess'] as VoteMode[]).map((m) => (
@@ -499,9 +559,10 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
 
           <div className="twitch-predict-bar" aria-label="Result calls">
             <span className="twitch-predict-hint">
-              {voteMode === 'chatvsbot'
-                ? 'Result: !white !black !draw (+3) · Moves: e4 / Nf3 / O-O (+1)'
-                : 'Result: !white !black !draw (+3) · Moves: !1–!4 (+1)'}
+              {callsLocked
+                ? `Result calls closed at move ${PREDICTION_LOCK_MOVE}`
+                : `Result: !white !black !draw (+3, until move ${PREDICTION_LOCK_MOVE})`}
+              {voteMode === 'chatvsbot' ? ' · Moves: e4 / Nf3 / O-O (+1)' : ' · Moves: !1–!4 (+1)'}
             </span>
             <span className="twitch-predict-counts">
               <span className="predict-chip predict-white">♙ {counts.white}</span>
