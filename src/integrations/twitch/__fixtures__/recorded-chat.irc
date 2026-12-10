@@ -1,0 +1,93 @@
+# A Twitch chat session in IRC wire format, as irc-ws.chat.twitch.tv sends it
+# with CAP twitch.tv/tags twitch.tv/commands to an anonymous justinfan login.
+# The shapes (tags, prefixes, numerics, CLEARCHAT/CLEARMSG/RECONNECT/NOTICE)
+# follow Twitch's IRC reference; the channel, nicks, ids and texts are made
+# up, so no real viewer's name sits in a public repo.
+# recorded-chat.test.ts feeds each "@section" to the client at the right
+# moment of a game. Lines starting with "#" are comments, not IRC.
+
+@section join
+:tmi.twitch.tv CAP * ACK :twitch.tv/tags twitch.tv/commands
+:tmi.twitch.tv 001 justinfan12345 :Welcome, GLHF!
+:tmi.twitch.tv 002 justinfan12345 :Your host is tmi.twitch.tv
+:tmi.twitch.tv 003 justinfan12345 :This server is rather new
+:tmi.twitch.tv 004 justinfan12345 :-
+:tmi.twitch.tv 375 justinfan12345 :-
+:tmi.twitch.tv 372 justinfan12345 :You are in a maze of twisty passages, all alike.
+:tmi.twitch.tv 376 justinfan12345 :>
+:justinfan12345!justinfan12345@justinfan12345.tmi.twitch.tv JOIN #rotorstreamer
+:justinfan12345.tmi.twitch.tv 353 justinfan12345 = #rotorstreamer :justinfan12345
+:justinfan12345.tmi.twitch.tv 366 justinfan12345 #rotorstreamer :End of /NAMES list
+@emote-only=0;followers-only=-1;r9k=0;room-id=900000001;slow=0;subs-only=0 :tmi.twitch.tv ROOMSTATE #rotorstreamer
+PING :tmi.twitch.tv
+
+@section calls
+# ann calls white, then changes her mind to black: one call per viewer.
+@badge-info=;badges=;color=#1E90FF;display-name=Ann_Plays;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000001;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000001;turbo=0;user-id=100000001;user-type= :ann_plays!ann_plays@ann_plays.tmi.twitch.tv PRIVMSG #rotorstreamer :!white
+@badge-info=;badges=;color=#1E90FF;display-name=Ann_Plays;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000002;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000002;turbo=0;user-id=100000001;user-type= :ann_plays!ann_plays@ann_plays.tmi.twitch.tv PRIVMSG #rotorstreamer :!b
+# bob: a short form with an emote after it (emotes tag set).
+@badge-info=subscriber/3;badges=subscriber/3;color=#FF4500;display-name=BobTheRook;emotes=25:4-8;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000003;mod=0;returning-chatter=0;room-id=900000001;subscriber=1;tmi-sent-ts=1765370000003;turbo=0;user-id=100000002;user-type= :bobtherook!bobtherook@bobtherook.tmi.twitch.tv PRIVMSG #rotorstreamer :!w Kappa
+# The same line again (same id): counted once, shown once.
+@badge-info=subscriber/3;badges=subscriber/3;color=#FF4500;display-name=BobTheRook;emotes=25:4-8;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000003;mod=0;returning-chatter=0;room-id=900000001;subscriber=1;tmi-sent-ts=1765370000003;turbo=0;user-id=100000002;user-type= :bobtherook!bobtherook@bobtherook.tmi.twitch.tv PRIVMSG #rotorstreamer :!w Kappa
+# cy: no colour picked, an escaped display name.
+@badge-info=;badges=;color=;display-name=Cy;emotes=;first-msg=1;flags=;id=c0000001-0000-4000-8000-000000000004;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000004;turbo=0;user-id=100000003;user-type= :cy!cy@cy.tmi.twitch.tv PRIVMSG #rotorstreamer :!draw
+# dee: a /me line (CTCP ACTION) that is a call.
+@badge-info=;badges=;color=#9ACD32;display-name=Dee;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000005;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000005;turbo=0;user-id=100000004;user-type= :dee!dee@dee.tmi.twitch.tv PRIVMSG #rotorstreamer :ACTION !white
+# Bots and the streamer: shown, never a call.
+@badge-info=;badges=moderator/1,partner/1;color=#5B99FF;display-name=Nightbot;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000006;mod=1;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000006;turbo=0;user-id=19264788;user-type=mod :nightbot!nightbot@nightbot.tmi.twitch.tv PRIVMSG #rotorstreamer :!white
+@badge-info=;badges=moderator/1;color=#00FF7F;display-name=StreamElements;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000007;mod=1;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000007;turbo=0;user-id=100135110;user-type=mod :streamelements!streamelements@streamelements.tmi.twitch.tv PRIVMSG #rotorstreamer :!draw
+@badge-info=;badges=broadcaster/1;color=#A970FF;display-name=RotorStreamer;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000008;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000008;turbo=0;user-id=900000001;user-type= :rotorstreamer!rotorstreamer@rotorstreamer.tmi.twitch.tv PRIVMSG #rotorstreamer :!black
+# Plain chat with emotes and a non-command that starts like one.
+@badge-info=;badges=;color=#DAA520;display-name=Eve;emotes=25:0-4,6-10;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000009;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000009;turbo=0;user-id=100000005;user-type= :eve!eve@eve.tmi.twitch.tv PRIVMSG #rotorstreamer :Kappa Kappa what a rotation
+@badge-info=;badges=;color=#DAA520;display-name=Eve;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000010;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000010;turbo=0;user-id=100000005;user-type= :eve!eve@eve.tmi.twitch.tv PRIVMSG #rotorstreamer :!whiteish no
+# A hostile tag: the colour and display name must not reach the DOM as is.
+@badge-info=;badges=;color=red;background:url(x);display-name=Mallory\sThe\sLongest\sDisplay\sName\sEver\sTyped\sInto\sChat;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000011;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000011;turbo=0;user-id=100000006;user-type= :mallory!mallory@mallory.tmi.twitch.tv PRIVMSG #rotorstreamer :hi
+# frank calls draw; a moderator deletes that message (CLEARMSG): the call goes.
+@badge-info=;badges=;color=#2E8B57;display-name=Frank;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000012;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000012;turbo=0;user-id=100000007;user-type= :frank!frank@frank.tmi.twitch.tv PRIVMSG #rotorstreamer :!d
+@login=frank;room-id=;target-msg-id=c0000001-0000-4000-8000-000000000012;tmi-sent-ts=1765370000013 :tmi.twitch.tv CLEARMSG #rotorstreamer :!d
+# gus calls white, then is timed out for 600 s (CLEARCHAT with ban-duration).
+@badge-info=;badges=;color=#B22222;display-name=Gus;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000014;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000014;turbo=0;user-id=100000008;user-type= :gus!gus@gus.tmi.twitch.tv PRIVMSG #rotorstreamer :!white
+@ban-duration=600;room-id=900000001;target-user-id=100000008;tmi-sent-ts=1765370000015 :tmi.twitch.tv CLEARCHAT #rotorstreamer :gus
+
+@section round
+# The engine's move is up as !1..!4. ann !1, bob !2 then !1, cy !3,
+# hal !2, the bots and the streamer vote too (ignored), dee !4 then a
+# moderator deletes it, ivy !2 then is banned.
+@badge-info=;badges=;color=#1E90FF;display-name=Ann_Plays;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000001;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100001;turbo=0;user-id=100000001;user-type= :ann_plays!ann_plays@ann_plays.tmi.twitch.tv PRIVMSG #rotorstreamer :!1
+@badge-info=subscriber/3;badges=subscriber/3;color=#FF4500;display-name=BobTheRook;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000002;mod=0;returning-chatter=0;room-id=900000001;subscriber=1;tmi-sent-ts=1765370100002;turbo=0;user-id=100000002;user-type= :bobtherook!bobtherook@bobtherook.tmi.twitch.tv PRIVMSG #rotorstreamer :!2
+@badge-info=subscriber/3;badges=subscriber/3;color=#FF4500;display-name=BobTheRook;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000003;mod=0;returning-chatter=0;room-id=900000001;subscriber=1;tmi-sent-ts=1765370100003;turbo=0;user-id=100000002;user-type= :bobtherook!bobtherook@bobtherook.tmi.twitch.tv PRIVMSG #rotorstreamer :!1 changed my mind
+@badge-info=;badges=;color=;display-name=Cy;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000004;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100004;turbo=0;user-id=100000003;user-type= :cy!cy@cy.tmi.twitch.tv PRIVMSG #rotorstreamer :!3
+@badge-info=;badges=;color=#8A2BE2;display-name=Hal;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000005;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100005;turbo=0;user-id=100000009;user-type= :hal!hal@hal.tmi.twitch.tv PRIVMSG #rotorstreamer :!2
+@badge-info=;badges=moderator/1,partner/1;color=#5B99FF;display-name=Nightbot;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000006;mod=1;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100006;turbo=0;user-id=19264788;user-type=mod :nightbot!nightbot@nightbot.tmi.twitch.tv PRIVMSG #rotorstreamer :!4
+@badge-info=;badges=moderator/1;color=;display-name=Fossabot;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000007;mod=1;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100007;turbo=0;user-id=100000010;user-type=mod :fossabot!fossabot@fossabot.tmi.twitch.tv PRIVMSG #rotorstreamer :!4
+@badge-info=;badges=broadcaster/1;color=#A970FF;display-name=RotorStreamer;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000008;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100008;turbo=0;user-id=900000001;user-type= :rotorstreamer!rotorstreamer@rotorstreamer.tmi.twitch.tv PRIVMSG #rotorstreamer :!4
+@badge-info=;badges=;color=#9ACD32;display-name=Dee;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000009;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100009;turbo=0;user-id=100000004;user-type= :dee!dee@dee.tmi.twitch.tv PRIVMSG #rotorstreamer :!4
+@login=dee;room-id=;target-msg-id=c0000002-0000-4000-8000-000000000009;tmi-sent-ts=1765370100010 :tmi.twitch.tv CLEARMSG #rotorstreamer :!4
+@badge-info=;badges=;color=#FF69B4;display-name=Ivy;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000011;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100011;turbo=0;user-id=100000011;user-type= :ivy!ivy@ivy.tmi.twitch.tv PRIVMSG #rotorstreamer :!2
+@badge-info=;badges=;color=#FF69B4;display-name=Ivy;emotes=;first-msg=0;flags=;id=c0000002-0000-4000-8000-000000000011;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370100011;turbo=0;user-id=100000011;user-type= :ivy!ivy@ivy.tmi.twitch.tv PRIVMSG #rotorstreamer :!2
+@room-id=900000001;target-user-id=100000011;tmi-sent-ts=1765370100012 :tmi.twitch.tv CLEARCHAT #rotorstreamer :ivy
+
+@section reconnect
+# Twitch restarts the edge server: RECONNECT, the socket goes.
+:tmi.twitch.tv RECONNECT
+
+@section rejoin
+:tmi.twitch.tv CAP * ACK :twitch.tv/tags twitch.tv/commands
+:tmi.twitch.tv 001 justinfan54321 :Welcome, GLHF!
+:justinfan54321.tmi.twitch.tv 366 justinfan54321 #rotorstreamer :End of /NAMES list
+# The old server's last line arrives again on the new socket: once only.
+@badge-info=;badges=;color=#DAA520;display-name=Eve;emotes=;first-msg=0;flags=;id=c0000001-0000-4000-8000-000000000010;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370000010;turbo=0;user-id=100000005;user-type= :eve!eve@eve.tmi.twitch.tv PRIVMSG #rotorstreamer :!whiteish no
+
+@section late
+# After move 10 the calls are locked: neither a new call nor a change counts.
+@badge-info=;badges=;color=#DAA520;display-name=Eve;emotes=;first-msg=0;flags=;id=c0000003-0000-4000-8000-000000000001;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370200001;turbo=0;user-id=100000005;user-type= :eve!eve@eve.tmi.twitch.tv PRIVMSG #rotorstreamer :!black
+@badge-info=;badges=;color=#9ACD32;display-name=Dee;emotes=;first-msg=0;flags=;id=c0000003-0000-4000-8000-000000000002;mod=0;returning-chatter=0;room-id=900000001;subscriber=0;tmi-sent-ts=1765370200002;turbo=0;user-id=100000004;user-type= :dee!dee@dee.tmi.twitch.tv PRIVMSG #rotorstreamer :!black
+
+@section ban
+# A permanent ban (no ban-duration) on a caller: the call and the
+# leaderboard entry go.
+@room-id=900000001;target-user-id=100000003;tmi-sent-ts=1765370300001 :tmi.twitch.tv CLEARCHAT #rotorstreamer :cy
+
+@section clearall
+# A moderator clears the whole chat: the overlay empties, the calls stay.
+@room-id=900000001;tmi-sent-ts=1765370400001 :tmi.twitch.tv CLEARCHAT #rotorstreamer
