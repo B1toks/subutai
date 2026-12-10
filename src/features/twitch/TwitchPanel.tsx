@@ -20,6 +20,9 @@ const CHANNEL_KEY = LOCAL_KEYS.twitchChannel;
 const POS_KEY = LOCAL_KEYS.twitchPos;
 const MAX_MESSAGES = 60;
 const LEADERBOARD_SIZE = 10;
+/** Change / Disconnect: pills sized to their words (the mode pills share
+ *  the row's width). Inline, so the first-load stylesheet stays as is. */
+const SESSION_BTN: React.CSSProperties = { flex: '0 0 auto', padding: '5px 12px' };
 
 interface TwitchPanelProps {
   onClose: () => void;
@@ -424,14 +427,14 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
         <>
           {/* T3 — the channel, whether it is live, and the way out */}
           <div className="twitch-mode-row" aria-label="Twitch channel">
-            <span className="twitch-channel-name" role="status" style={{ flex: 2, alignSelf: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span className="twitch-channel-name" role="status" style={{ flex: 1, minWidth: 0, alignSelf: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               #{channel}
               {status === 'reconnecting' && ' · reconnecting…'}
             </span>
-            <button type="button" className="twitch-mode-pill" onClick={changeChannel} aria-label="Change channel" title="Leave this channel and type another">
+            <button type="button" className="twitch-mode-pill" style={SESSION_BTN} onClick={changeChannel} aria-label="Change channel" title="Leave this channel and type another">
               Change
             </button>
-            <button type="button" className="twitch-mode-pill" onClick={disconnect} title="Leave the channel">
+            <button type="button" className="twitch-mode-pill" style={SESSION_BTN} onClick={disconnect} title="Leave the channel">
               Disconnect
             </button>
           </div>
