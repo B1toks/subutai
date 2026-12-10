@@ -35,7 +35,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { streaming } from '../../integrations';
+import { music } from '../../integrations';
 
 export type VictoryTheme = 'red' | 'blue';
 export type EndgameKind = 'victory' | 'defeat' | 'draw';
@@ -293,9 +293,9 @@ export function EndgameScene({ kind, theme, king, prelude, onDone }: Props) {
     const ash: Spark[] = [];
 
     let beatPulse = 0; // 0..1, decays; spikes on each beat during the drop
-    // The music's beat grid (STREAMING_UI only); none, and the victory
+    // The music's beat grid (MUSIC_UI only); none, and the victory
     // makes its own beat below.
-    const beatEngine = streaming()?.beatEngine ?? null;
+    const beatEngine = music()?.beatEngine ?? null;
     const offBeat = beatEngine?.onBeat(() => {
       beatPulse = 1;
     }) ?? (() => {});

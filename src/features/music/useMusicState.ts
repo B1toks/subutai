@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
-import { savedBgGrid, useStreaming } from '../../integrations';
+import { savedBgGrid, useMusic } from '../../integrations';
 
 /**
  * The music layer around the board: whether the dock is open, and the mic
  * equalizer and sound-grid flags. The board's pulse on the beat is the
  * integrations' own (integrations/music/boardPulse.ts). Without
- * STREAMING_UI the dock never opens and the mic never starts; a sound
+ * MUSIC_UI the dock never opens and the mic never starts; a sound
  * grid saved on before v1.1.4 still shows.
  */
 export function useMusicState() {
-  const live = useStreaming();
+  const live = useMusic();
   // SP — Spotify dock visibility + whether the mic equalizer runs
   // (the perimeter ring mounts only while it does).
   const [showMusicDock, setShowMusicDock] = useState(false);

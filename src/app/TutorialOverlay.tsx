@@ -21,7 +21,7 @@ import { Icon } from '../components/Icon';
  * in App.tsx; a step whose target is missing (e.g. roulette panel not
  * mounted) falls back to a centered card so the tour never breaks. */
 
-import { STREAMING_UI } from '../featureFlags';
+import { MUSIC_UI } from '../featureFlags';
 
 interface TourStep {
   /** [data-tour] attribute value; omit for a centered card. */
@@ -93,15 +93,15 @@ const STEPS: TourStep[] = [
       'graded. After the game, open Review for a move-by-move breakdown ' +
       'with better-move hints.',
   },
-  // R11 — the header row, briefly; then the two stars in detail.
+  // R11 — the header row, briefly; then Twitch (and the music dock, with
+  // MUSIC_UI) in detail.
   {
     target: 'header',
     icon: Settings,
     title: 'The top bar, in ten seconds',
     body:
-      'Everything else lives up here: theme switcher, sound, the music ' +
-      'dock, Twitch chat, the leaderboard, your stats and a feedback ' +
-      'button. Two of these deserve a closer look.',
+      'Everything else lives up here: theme switcher, sound, Twitch chat, ' +
+      'the leaderboard, your stats and a feedback button.',
   },
   {
     target: 'music',
@@ -126,29 +126,10 @@ const STEPS: TourStep[] = [
   },
 ];
 
-/** The music dock and Twitch chat are hidden for now (featureFlags.ts): no
- *  tour stop for them, and the copy does not mention them. */
-function withoutStreaming(steps: TourStep[]): TourStep[] {
-  if (STREAMING_UI) return steps;
-  return steps
-    .filter((s) => s.target !== 'music' && s.target !== 'twitch')
-    .map((s) => {
-      if (s.target === 'header') {
-        return {
-          ...s,
-          body:
-            'Everything else lives up here: theme switcher, sound, the leaderboard, ' +
-            'your stats and a feedback button.',
-        };
-      }
-      if (s.target === 'mobile-menu') {
-        return {
-          ...s,
-          body: 'The theme, sound and the rules live in the drawer behind this button, on the left.',
-        };
-      }
-      return s;
-    });
+/** The music dock is hidden for now (featureFlags.ts): no tour stop for
+ *  it, and the copy does not mention it. */
+function withoutMusic(steps: TourStep[]): TourStep[] {
+  return MUSIC_UI ? steps : steps.filter((s) => s.target !== 'music');
 }
 
 /**
@@ -196,8 +177,8 @@ const STEPS_MOBILE: TourStep[] = [
     icon: Menu,
     title: 'Everything else',
     body:
-      'Music, Twitch chat, the theme, sound and the rules live in the ' +
-      'drawer behind this button, on the left.',
+      'Twitch chat, the theme, sound and the rules live in the drawer ' +
+      'behind this button, on the left.',
   },
   {
     icon: BarChart3,
@@ -225,7 +206,7 @@ export function TutorialOverlay({ onClose }: TutorialOverlayProps) {
   // Chosen once, when the tour opens: switching step lists mid-tour
   // because a phone was rotated would renumber the steps under the user.
   const [steps] = useState<TourStep[]>(() =>
-    typeof window !== 'undefined' && window.innerWidth <= 720 ? withoutStreaming(STEPS_MOBILE) : withoutStreaming(STEPS),
+    typeof window !== 'undefined' && window.innerWidth <= 720 ? withoutMusic(STEPS_MOBILE) : withoutMusic(STEPS),
   );
 
   const step = steps[stepIdx];

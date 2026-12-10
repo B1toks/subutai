@@ -4,7 +4,7 @@ import type { MultiplayerSyncHandle } from '../online/useMultiplayerSync';
 import type { BoardState, Move, PieceType, SquareId, TopologyState } from '../../engine';
 import { tilePixelCenter, type BoardLayout } from '../../engine/auxetic';
 import { applyMove } from '../../engine/moves';
-import { streaming } from '../../integrations';
+import { music } from '../../integrations';
 import { computeSAN } from '../../recording/log';
 import { session, turns } from '../../session/session';
 import { scaleBudgetMs } from '../../utils/deviceTier';
@@ -300,7 +300,7 @@ export function useBoardInput({
         tilePixelCenter(to, displayTopology, layout).angle === 0 &&
         tilePixelCenter(from, displayTopology, layout).angle === 0;
       const slideMs = willSlide ? BEAT_SLIDE_MS : 0;
-      const beat = streaming();
+      const beat = music();
       const plan = beat ? beat.beatMode.snapPlan(slideMs) : null;
       if (beat && plan) {
         const { beatEngine } = beat;

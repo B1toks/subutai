@@ -7,7 +7,7 @@ import {
 import { clearSearchTable } from './ai/searchClient';
 import { useToast } from './components/Toast';
 import type { EndgameKind, KingOrigin, VictoryTheme } from './features/endgame/EndgameScene';
-import { STREAMING_UI } from './featureFlags';
+import { MUSIC_UI, TWITCH_UI } from './featureFlags';
 import { FeedbackModal } from './app/FeedbackModal';
 import { MilestoneDialog } from './features/endgame/MilestoneDialog';
 import { SoloSummary } from './features/endgame/SoloSummary';
@@ -60,7 +60,7 @@ import { MemoryPanel } from './memory/MemoryPanel';
 // rotateIsLegal (R10) decides whether chat rounds accept "rotate"; it lives
 // with the replay importer, which checks rotations the same way (QA-02).
 import { busy } from './ui/busy';
-import { streaming, useStreaming } from './integrations';
+import { twitch, useMusic } from './integrations';
 import { type GameMode, type GameStatus } from './shared/game';
 import {
   backRankString,
@@ -267,9 +267,8 @@ function App() {
     settleGuessRotate,
   } = useTwitchState();
   const { showMusicDock, setShowMusicDock, vizOn, bgGridOn } = useMusicState();
-  // The streaming integrations (music, Twitch): null until loaded, and
-  // always without STREAMING_UI.
-  const live = useStreaming();
+  // The music integration: null until loaded, and always without MUSIC_UI.
+  const live = useMusic();
   // Stitch layout: optional solo time control in seconds.
   // null = free play (chips keep showing elapsed). With a value the chips
   // show remaining = tc - elapsed, floored at 0. Display-only in solo.
@@ -1477,7 +1476,7 @@ function App() {
           game follows the session (integrations/twitch/game.ts). */}
       {/* SP — Spotify dock: embed player + tap-tempo beat sync + mic
           equalizer controls. */}
-      {STREAMING_UI && showMusicDock && (
+      {MUSIC_UI && showMusicDock && (
         <Suspense fallback={null}>
           <MusicDock onClose={() => setShowMusicDock(false)} />
         </Suspense>
@@ -1503,13 +1502,13 @@ function App() {
         </Suspense>
       )}
 
-      {STREAMING_UI && showTwitch && (
+      {TWITCH_UI && showTwitch && (
         <Suspense fallback={null}>
           <TwitchPanel
             onClose={() => {
               // Closing the overlay also stops gating AI moves —
               // otherwise the game would silently pause 15s per move.
-              streaming()?.moveVoting.setMode('off');
+              twitch()?.moveVoting.setMode('off');
               setShowTwitch(false);
             }}
           />

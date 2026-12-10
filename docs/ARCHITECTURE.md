@@ -14,7 +14,7 @@ Firestore rules are the only trust boundary (see `FIRESTORE-RULES.md`).
 | `src/infra` | The app's side of storage: `repos.ts` names the Firestore functions the app calls as interfaces (games, the live match, the lobby, presence, the profile name, the leaderboard, feedback), `firestore/*` hands each call to its `src/firebase` function, `localData.ts` holds every localStorage key and the calls that touch them, and `fakes/*` are in-memory versions for unit tests only. |
 | `src/services` | What reacts to the game or works on it outside React: the board's sound and effects bus, the beat combo (started with the streaming integrations), the save queue (`saveQueue.ts`, over a `GamesRepo`). |
 | `src/audio` | The game's sound: synths, the controller, ambient music. |
-| `src/integrations` | The streaming integrations behind `STREAMING_UI` (`?streaming=1`), loaded only with it and after the first load: `music` (the beat grid and its tempo detection, the mic equalizer, the Spotify playlists), `twitch` (chat, its votes, chat's game). The components they render on the board sit with them (`music/BeatCombo`, `MusicScorePanel`, `PerimeterEqualizer`), re-exported by `streaming.ts`. The rest of the app reaches them through `index.ts` only. |
+| `src/integrations` | The streaming integrations, each a chunk of its own, never in the first load: `music` (the beat grid and its tempo detection, the mic equalizer, the Spotify playlists; behind `MUSIC_UI`, `?streaming=1`), re-exported by `music.ts`; `twitch` (chat, its votes, chat's game; `TWITCH_UI`, on, loaded when the panel first opens), re-exported by `twitch.ts`. The components the music renders on the board sit with it (`music/BeatCombo`, `MusicScorePanel`, `PerimeterEqualizer`). The rest of the app reaches them through `index.ts` only. |
 | `src/memory` | Saved games: storage, notation, replay import, the Memory panel, and the hooks that autosave a game and resume one. |
 | `src/components` | Only components that several parts of the app use: `Icon`, `Toast`, `Tooltip`, `ConfirmDialog` and `modal.css`, `EmptyState` and `Skeleton` (the leaderboard and the Memory panel), and the feedback styles (`feedback.css`, `feedback.status.css`) that the feedback modal and the endgame's prompt share. A component with one owner lives next to that owner. |
 | `src/app` | The shell: `App.tsx` lives in `src/`, its app-wide hooks here (URL modes, which screen is up, board size and UI scale, phone drawers, welcome and tour, the guards on leaving a game, the room's colours, the adaptive theme, the way back from a screen), the page-wide components (header with its toggles, logo and user menu, status bar, Help, the small dialogs and the name picker, the welcome screen and the tutorial, the feedback modal, the busy overlay, the background wave grid, `AppErrorBoundary`), and the styles of the whole page in `src/app/styles`. |
@@ -144,7 +144,7 @@ the move's sound and effects follow its events (How data flows).
  session (src/session): step(state, action) ◄── session.dispatch(action)
         │ useSession        │ the turns (players/turns.ts)      ▲
         │                   └─► the bot, chat: onTurn ─────────┤
-        │ events, state ──► services; integrations (STREAMING_UI, lazy):
+        │ events, state ──► services; integrations (lazy, by flag):
         │                   beat combo, chat's game (twitchGame)
         ▼                                                      │
  App.tsx: the game on the board (state, log, legalMoves)       │
@@ -175,7 +175,7 @@ dispatches `{ type: 'move' }`: `step()` applies it, appends it to the log,
 runs the roulette turn and asks whether the game is over, and says what
 happened as events (move, capture, check, rotation, promotion, game end).
 The services hear them (`src/services`, started in `main.tsx`), and with
-`?streaming=1` the integrations too: the beat combo scores the move at once;
+`?streaming=1` the music too: the beat combo scores the move at once;
 the move sound and `useCaptureFx`
 (spark, strobe, dust) act after the render that shows the move
 (`useBoardEventsAfterCommit`), so they are timed from what is on screen. A watched replay stepping one move on
@@ -296,18 +296,21 @@ only draws the slots that have landed.
 
 ### The streaming integrations
 
-Music and Twitch are `src/integrations`, and nothing of them is in the first
-load: `main.tsx` calls `loadStreaming()` (`src/integrations/index.ts`), which
-with `STREAMING_UI` fetches `integrations/streaming.ts` as a chunk of its own
-and calls its `connect()`, and without the flag does nothing. The rest of
-the app reaches them only through `index.ts`: `streaming()` in a handler,
-`useStreaming()` in a render (it re-renders once they have loaded), both
-null before and without the flag, and every caller then does what the app
-did with the flag off. For example, the bot's move in a solo game: the bot
-player asks `vote` (`useSeats`), which is `streaming()?.moveVoting.gate(...)`,
-and without the integrations its own move; with them, Twitch Predict may
-hold it for chat's vote. The music dock and the Twitch panel are lazy
-screens that import the integrations' modules directly.
+Music and Twitch are `src/integrations`, two chunks that import nothing of
+each other, and nothing of them is in the first load. `src/integrations/index.ts`
+loads each once and calls its `connect()`: `main.tsx` calls `loadMusic()`,
+which fetches `integrations/music.ts` with `MUSIC_UI` (`?streaming=1`) only;
+`useTwitchState` calls `loadTwitch()` when the Twitch panel first opens,
+which fetches `integrations/twitch.ts` with `TWITCH_UI` (on unless the build
+sets `VITE_TWITCH_UI=0`). The rest of the app reaches them only through
+`index.ts`: `music()` / `twitch()` in a handler, `useMusic()` / `useTwitch()`
+in a render (they re-render once loaded), all null before and without the
+flag, and every caller then does what the app did with the flag off. For
+example, the bot's move in a solo game: the bot player asks `vote`
+(`useSeats`), which is `twitch()?.moveVoting.gate(...)`, and without Twitch
+its own move; with it, Twitch Predict may hold it for chat's vote. The
+music dock and the Twitch panel are lazy screens that import the
+integrations' modules directly.
 
 Twitch takes part in the game in two ways, both through the session: chat
 can hold a seat (`session/players/chat.ts`, seated by `useSeats` in the
@@ -346,10 +349,11 @@ scores the calls. The panel only shows it.
 - A new localStorage setting: its key in `LOCAL_KEYS`
   (`src/infra/localData.ts`), read and written through `localData`.
 - Something for streamers (music, Twitch, an overlay): its code in
-  `src/integrations/<name>`, what the app needs of it exported from
-  `integrations/streaming.ts` (and hooked to the game in its `connect()`),
-  and every call from elsewhere through `streaming()` / `useStreaming()`
-  with what happens when it is null. Never import it from a first-load
+  `src/integrations/<name>`, what the app needs of it exported from its
+  own entry (`integrations/music.ts`, `integrations/twitch.ts`, hooked to
+  the game in its `connect()`), loaded through `index.ts`, and every call
+  from elsewhere through its getter (`music()`, `twitch()`) or hook with
+  what happens when it is null. Never import it from a first-load
   module: it would put it in everyone's first load (check with the build's
   first-load size).
 

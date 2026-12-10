@@ -10,7 +10,7 @@ import { NeonLogo } from './NeonLogo';
 import { ThemeToggle } from './ThemeToggle';
 import { Tooltip } from '../components/Tooltip';
 import { UserMenu } from './UserMenu';
-import { STREAMING_UI } from '../featureFlags';
+import { MUSIC_UI, TWITCH_UI } from '../featureFlags';
 import { logOf, modeOf, gameStatusOf } from '../features/game/boardView';
 import { useSession } from '../session/useSession';
 import { busy } from '../ui/busy';
@@ -26,7 +26,8 @@ interface AppHeaderProps {
   /** The phone drawers (useMobileDrawers). */
   mobilePanel: MobilePanel;
   setMobilePanel: Dispatch<SetStateAction<MobilePanel>>;
-  /** The streaming panels (useMusicState, useTwitchState), STREAMING_UI only. */
+  /** The music dock (useMusicState, MUSIC_UI only) and the Twitch panel
+   *  (useTwitchState, TWITCH_UI). */
   showMusicDock: boolean;
   setShowMusicDock: Dispatch<SetStateAction<boolean>>;
   showTwitch: boolean;
@@ -44,7 +45,7 @@ interface AppHeaderProps {
 
 /**
  * The top bar: the phone drawers' buttons, the brand with the LIVE / READY
- * / OVER pill and the game's line, the streaming buttons (STREAMING_UI),
+ * / OVER pill and the game's line, the music (MUSIC_UI) and Twitch buttons,
  * feedback, rules, the sound / effects / theme toggles, the leaderboard
  * and the player's name. The game's state comes from the session (the
  * match's while one is played here); the dialogs and panels it opens are
@@ -162,8 +163,7 @@ export function AppHeader({
         </button>
       </div>
       <div className="header-controls" data-tour="header">
-        {STREAMING_UI && (
-          <>
+        {MUSIC_UI && (
         <Tooltip text={showMusicDock ? 'Hide music dock' : 'Spotify + beat sync (beta)'} side="bottom">
           <button
             type="button"
@@ -177,6 +177,9 @@ export function AppHeader({
             <span className="beta-corner" aria-hidden>β</span>
           </button>
         </Tooltip>
+        )}
+        {TWITCH_UI && (
+          <>
         <Tooltip text={showTwitch ? 'Hide Twitch chat' : 'Twitch chat + predictions (beta)'} side="bottom">
           <button
             type="button"
