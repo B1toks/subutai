@@ -96,7 +96,8 @@ function unescapeTag(v: string): string {
 /** Split one line; null for an empty or malformed one. */
 export function parseIrcLine(line: string): IrcLine | null {
   let rest = line;
-  const tags: Record<string, string> = {};
+  // No prototype: a tag named __proto__ or constructor is just a tag.
+  const tags: Record<string, string> = Object.create(null);
   if (rest.startsWith('@')) {
     const sp = rest.indexOf(' ');
     if (sp === -1) return null;
