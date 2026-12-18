@@ -1314,6 +1314,7 @@ function App() {
                 setMobilePanel('none');
                 setShowNameModal(true);
               }}
+              onClose={closeMobilePanel}
             />
           </section>
         )}

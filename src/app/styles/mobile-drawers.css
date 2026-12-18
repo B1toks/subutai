@@ -96,7 +96,7 @@
     width: min(86vw, 340px);
     z-index: 940;
     margin: 0;
-    padding: calc(64px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) 14px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) 14px;
     background: var(--bg);
     border-left: 1px solid var(--border-subtle);
     overflow-y: auto;
@@ -127,9 +127,15 @@
     visibility: visible;
     left: calc(22px + env(safe-area-inset-left, 0px));
   }
-  .app-root[data-mobile-panel='setup'] .mobile-drawer-close {
+  /* The setup drawer closes from the player row's split button; only
+     without that row (no name yet) does it need this one, and a top
+     strip for it. */
+  .app-root[data-mobile-panel='setup']:not(:has(.sidebar-user)) .mobile-drawer-close {
     visibility: visible;
     right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+  .right-sidebar:not(:has(.sidebar-user)) {
+    padding-top: calc(64px + env(safe-area-inset-top, 0px));
   }
 
   /* With the sidebar out of the flow the board gets the whole width. */

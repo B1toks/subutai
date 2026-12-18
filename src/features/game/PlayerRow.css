@@ -60,3 +60,20 @@
   background: var(--bg-elevated-hover);
   border-color: var(--accent-primary);
 }
+/* The drawer's close button is the right part of "Change name": one
+   split button, no extra row. */
+.player-row-actions {
+  flex: 0 0 auto;
+  display: flex;
+}
+.player-row-actions .player-row-btn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.player-row-actions .player-row-close {
+  justify-content: center;
+  min-width: 40px;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
