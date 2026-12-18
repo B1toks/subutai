@@ -32,6 +32,8 @@ const { version } = JSON.parse(
  *   frame    the Spotify and SoundCloud embed players; Firebase auth
  *            helper iframe. The SoundCloud widget talks to the page by
  *            postMessage only, so it needs no connect-src of its own.
+ *            SoundCloud sources are path-scoped (player/api.js, /player/,
+ *            /oembed): the only paths the app loads from them.
  *   App Check (src/firebase/appCheck.ts, only in a build with
  *            VITE_APPCHECK_SITE_KEY): reCAPTCHA v3 loads its script from
  *            www.google.com/recaptcha and www.gstatic.com/recaptcha, runs in
@@ -56,15 +58,15 @@ const CSP = [
   // production preview: without 'unsafe-eval' the player never initialises.
   // The policy still forbids inline scripts and any origin not listed here,
   // which is where the real XSS protection lives.
-  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://open.spotify.com https://*.spotifycdn.com https://w.soundcloud.com https://api.deezer.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
+  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://open.spotify.com https://*.spotifycdn.com https://w.soundcloud.com/player/api.js https://api.deezer.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://cdn.7tv.app",
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "child-src 'self' blob: https://open.spotify.com",
-  "frame-src https://open.spotify.com https://w.soundcloud.com https://subutai-chess.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
-  "connect-src 'self' https://*.googleapis.com https://open.spotify.com https://*.spotifycdn.com https://soundcloud.com https://api.deezer.com https://7tv.io https://api.ivr.fi wss://irc-ws.chat.twitch.tv https://fonts.googleapis.com https://fonts.gstatic.com https://www.google.com/recaptcha/",
+  "frame-src https://open.spotify.com https://w.soundcloud.com/player/ https://subutai-chess.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
+  "connect-src 'self' https://*.googleapis.com https://open.spotify.com https://*.spotifycdn.com https://soundcloud.com/oembed https://api.deezer.com https://7tv.io https://api.ivr.fi wss://irc-ws.chat.twitch.tv https://fonts.googleapis.com https://fonts.gstatic.com https://www.google.com/recaptcha/",
   'upgrade-insecure-requests',
 ].join('; ');
 
