@@ -176,7 +176,7 @@ export function AppHeader({
       </div>
       <div className="header-controls" data-tour="header">
         {MUSIC_UI && (
-        <Tooltip text={showMusicDock ? 'Hide music dock' : 'Spotify + beat sync (beta)'} side="bottom">
+        <Tooltip text={showMusicDock ? 'Hide music dock' : 'Music + beat sync (beta)'} side="bottom">
           <button
             type="button"
             className={`header-action-btn${showMusicDock ? ' is-active' : ''}`}

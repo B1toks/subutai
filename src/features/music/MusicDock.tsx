@@ -29,7 +29,11 @@ import { localData, LOCAL_KEYS, musicTutorialKey } from '../../infra/localData';
 // The dock borrows the Twitch panel's header, close and status classes.
 import '../twitch/TwitchPanel.css';
 
-/* SP-2 — the Spotify dock, IFrame-API edition.
+/* Music v1 — the dock plays any MusicSource (sources/: Spotify, SoundCloud);
+ * a pasted link picks its source. What follows is the SP-2 design, which
+ * every source now shares through the same position events.
+ *
+ * SP-2 — the Spotify dock, IFrame-API edition.
  *
  * Spotify killed /audio-analysis for new apps (Nov 2024) and DRM walls
  * off the raw audio, so this build needs NO OAuth and NO client id:
@@ -951,7 +955,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
         <input
           type="text"
           className="music-dock-input"
-          placeholder="Spotify track / playlist URL"
+          placeholder="Spotify or SoundCloud link"
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           onKeyDown={(e) => {
@@ -1378,7 +1382,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
                 />
                 <textarea
                   className="music-dock-pl-textarea"
-                  placeholder="Paste Spotify track URLs, one per line"
+                  placeholder="Paste Spotify or SoundCloud track links, one per line"
                   value={builderText}
                   onChange={(e) => setBuilderText(e.target.value)}
                   rows={3}

@@ -4,12 +4,13 @@
  * link wins. Adding Audius = one adapter + one line here.
  */
 import { deezerBpm, lookupBpmWith, type AnalyzedTrack, type AutoBpmResult } from '../autoBpm';
+import { soundCloudSource } from './soundcloud';
 import { spotifySource } from './spotify';
 import type { MusicSource, SourceKind } from './types';
 
 export type { MusicSource, SourceKind, PlayerEvent, TrackMeta } from './types';
 
-export const SOURCES: readonly MusicSource[] = [spotifySource];
+export const SOURCES: readonly MusicSource[] = [spotifySource, soundCloudSource];
 
 export interface ResolvedUrl {
   source: MusicSource;

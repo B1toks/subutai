@@ -13,9 +13,9 @@
 import { localData, LOCAL_KEYS } from '../../infra/localData';
 
 export interface PlaylistTrack {
-  /** Original Spotify track URL the user pasted. */
+  /** Original track URL the user pasted (Spotify or SoundCloud). */
   url: string;
-  /** spotify:track:<id> for the embed controller. */
+  /** Source id: spotify:track:<id>, soundcloud:<user>/<track>, … */
   uri: string;
   title: string;
   /** Pre-analyzed BPM, or null when detection missed (tap at play). */
@@ -32,7 +32,9 @@ export interface SavedPlaylist {
 
 const KEY = LOCAL_KEYS.playlists;
 
-const SPOTIFY_URI_RE = /^spotify:(track|playlist|album):[a-zA-Z0-9]+$/;
+/** Ids the sources produce (sources/spotify.ts, sources/soundcloud.ts). */
+const SOURCE_ID_RE =
+  /^(?:spotify:(?:track|playlist|album):[a-zA-Z0-9]+|soundcloud:(?:@on\/[A-Za-z0-9_-]+|@api\/tracks\/\d+|[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){1,3}))$/;
 
 /** Defensive shape check: localStorage is user-editable and a malformed
  *  entry used to crash the dock at render time. Anything that doesn't look
@@ -48,7 +50,7 @@ function sanitize(raw: unknown): SavedPlaylist[] {
     for (const t of pl.tracks) {
       if (!t || typeof t !== 'object') continue;
       const tr = t as Partial<PlaylistTrack>;
-      if (typeof tr.url !== 'string' || typeof tr.uri !== 'string' || !SPOTIFY_URI_RE.test(tr.uri)) continue;
+      if (typeof tr.url !== 'string' || typeof tr.uri !== 'string' || !SOURCE_ID_RE.test(tr.uri)) continue;
       const bpm = typeof tr.bpm === 'number' && Number.isFinite(tr.bpm) && tr.bpm >= 40 && tr.bpm <= 220 ? tr.bpm : null;
       tracks.push({
         url: tr.url.slice(0, 500),
