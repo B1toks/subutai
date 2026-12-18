@@ -28,6 +28,7 @@ describe('localData', () => {
       spotifyUrl: 'subutai_spotify_url',
       spotifyBpm: 'subutai_spotify_bpm',
       playlists: 'subutai_playlists',
+      musicLearned: 'subutai_music_learned',
       beatMode: 'subutai_beat_mode',
       beatOffset: 'subutai_beat_offset',
       eqSensitivity: 'subutai_eq_sensitivity',

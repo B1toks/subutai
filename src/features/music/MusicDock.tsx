@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ChevronUp, Disc3, FileMusic, Flame, GripVertical, ListMusic, Mic, MicOff,
+  ChevronUp, Disc3, Ear, FileMusic, Flame, GripVertical, ListMusic, Mic, MicOff,
   Minus, MonitorSpeaker, Music2, PanelLeft, Play, Plus, SkipForward, Square,
   Trash2, Waves, X,
 } from 'lucide-react';
 import { Icon } from '../../components/Icon';
 import { beatEngine } from '../../integrations/music/beatEngine';
 import {
-  resolveUrl, lookupBpmForId, analyzeUrl,
+  resolveUrl, lookupBpmForId, analyzeUrl, sourceOfId,
   type MusicSource, type PlayerEvent, type SourceKind,
 } from '../../integrations/music/sources';
 import { analyzeAudioBuffer } from '../../integrations/music/fileBpm';
 import { analyzeWithEssentia } from '../../integrations/music/essentiaBpm';
-import { liveEssentia } from '../../integrations/music/liveEssentia';
+import { liveEssentia, type LiveBeatResult } from '../../integrations/music/liveEssentia';
+import {
+  getLearned, saveLearned, forgetLearned, LearnSession, LEARN_AGREEMENT,
+  type LearnedTrack,
+} from '../../integrations/music/learnedTracks';
+import { intervalForBpm, trackPhaseFromWallBeat } from '../../integrations/music/positionSync';
 import { beatPll } from '../../integrations/music/beatPll';
 import { liveBpm } from '../../integrations/music/liveBpm';
 import { beatMode } from '../../integrations/music/beatMode';
@@ -100,6 +105,10 @@ const MUSIC_COACH: Record<string, { title: string; body: string }> = {
   offset: {
     title: 'Sync offset',
     body: 'Nudge the beat earlier or later to cancel output latency. The fix when it feels off on Bluetooth.',
+  },
+  learn: {
+    title: 'Learn this track',
+    body: 'Listens to this tab once while the track plays and saves its exact beat in this browser. Next time the board is in sync from the first beat, no capture needed.',
   },
   playlists: {
     title: 'Playlists',
@@ -204,6 +213,14 @@ export function MusicDock({ onClose }: MusicDockProps) {
   const [analyzing, setAnalyzing] = useState<{ done: number; total: number } | null>(null);
   // Active playlist playback: id + current track index.
   const [nowPlaying, setNowPlaying] = useState<{ id: string; idx: number } | null>(null);
+  // Music v1 — the learned-track cache for what is playing: the track it
+  // applies to (a set's current track), its entry, and a running pass.
+  const [trackKey, setTrackKey] = useState<string | null>(null);
+  const [learned, setLearned] = useState<LearnedTrack | null>(null);
+  const [learning, setLearning] = useState<{ observations: number } | null>(null);
+  const learnRef = useRef<{ session: LearnSession; startedCapture: boolean } | null>(null);
+  const learnedAppliedRef = useRef<string | null>(null);
+  const prefetchingRef = useRef(new Set<string>());
   // R4 — key of the coach-mark currently shown (first press of a control).
   const [coach, setCoach] = useState<string | null>(null);
   const coachOnce = useCallback((key: string) => {
@@ -239,10 +256,18 @@ export function MusicDock({ onClose }: MusicDockProps) {
    *  - otherwise: use the saved-per-URL BPM, else the keyless oEmbed →
    *    Deezer auto-detect (a tap later just fixes the phase).
    */
-  async function loadTrack(url: string, knownBpm?: number | null) {
+  async function loadTrack(url: string, knownBpm?: number | null, opts?: { autoplay?: boolean }) {
     const hit = resolveUrl(url);
     if (!hit || !embedHostRef.current) return;
     const { source, id } = hit;
+    // Music v1 — a learned grid (exact tempo + first beat) beats every
+    // other BPM source. A learning pass for another track is abandoned.
+    const key = source.isCollection(id) ? null : id;
+    const learnedEntry = getLearned(key);
+    if (learnRef.current && learnRef.current.session.trackId !== key) cancelLearn();
+    setTrackKey(key);
+    setLearned(learnedEntry);
+    learnedAppliedRef.current = null;
     try {
       localData.set(URL_KEY, url);
     } catch { /* private mode */ }
@@ -263,8 +288,13 @@ export function MusicDock({ onClose }: MusicDockProps) {
     const saved = knownBpm ?? savedBpmFor(url);
     if (liveOwns) {
       // Live grid stays in charge; just remember the BPM for later.
-      if (saved) setBpm(saved);
-      setAutoBpm(saved ? 'found' : 'idle');
+      const keep = learnedEntry?.bpm ?? saved;
+      if (keep) setBpm(keep);
+      setAutoBpm(keep ? 'found' : 'idle');
+    } else if (learnedEntry) {
+      beatEngine.setGrid(learnedEntry.bpm, learnedEntry.firstBeatMs);
+      learnedAppliedRef.current = id;
+      setAutoBpm('found');
     } else if (saved) {
       beatEngine.setGrid(saved, 0);
       setAutoBpm('found');
@@ -317,7 +347,10 @@ export function MusicDock({ onClose }: MusicDockProps) {
       if (loadedUrlRef.current === url) setPlayerState('error');
       return;
     }
-    if (result === 'ready' && (wasMounted || loadedUrlRef.current === url)) setPlayerState('ready');
+    if (result === 'ready' && (wasMounted || loadedUrlRef.current === url)) {
+      setPlayerState('ready');
+      if (opts?.autoplay) source.play();
+    }
   }
 
   /** One host element per source inside the embed host; shows only
@@ -342,6 +375,17 @@ export function MusicDock({ onClose }: MusicDockProps) {
   onPlayerEventRef.current = (source, e) => {
     // Only the visible player drives the grid.
     if (source !== sourceRef.current) return;
+    if (e.type === 'end') {
+      // Saved playlist: on to the next track.
+      if (nowPlaying) nextTrack({ autoplay: true });
+      return;
+    }
+    if (e.type === 'play') {
+      // Inside a set the track changes under the same link: once the
+      // player has said which one plays, pick up its learned grid.
+      window.setTimeout(() => syncLearnedToPlayer(source), 400);
+      return;
+    }
     if (e.type !== 'progress') return;
     // M.11 — live capture owns the grid; ignore embed playback then.
     const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
@@ -361,6 +405,121 @@ export function MusicDock({ onClose }: MusicDockProps) {
       setSyncRunning(true);
     }
   };
+
+  /** Put the learned grid of `trackId` on the player's clock. */
+  function applyLearned(source: MusicSource, entry: LearnedTrack, trackId: string) {
+    beatEngine.setBase('track');
+    const pos = source.positionMs();
+    if (pos !== null) beatEngine.feedPlayback(pos, source.isPaused());
+    beatEngine.setGrid(entry.bpm, entry.firstBeatMs);
+    learnedAppliedRef.current = trackId;
+    setBpm(entry.bpm);
+    setAutoBpm('found');
+    if (!source.isPaused() && !userStoppedRef.current && !beatEngine.isRunning()) {
+      beatEngine.start();
+      setSyncRunning(true);
+    }
+  }
+
+  /** A set moved to another track: follow its learned entry (or drop a
+   *  learned grid that belonged to the previous track). */
+  function syncLearnedToPlayer(source: MusicSource) {
+    if (source !== sourceRef.current) return;
+    const tid = source.currentTrackId();
+    if (!tid || tid === learnedAppliedRef.current) return;
+    setTrackKey(tid);
+    const entry = getLearned(tid);
+    setLearned(entry);
+    const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
+    if (liveNow) return;
+    if (entry) applyLearned(source, entry, tid);
+    else if (learnedAppliedRef.current) {
+      learnedAppliedRef.current = null;
+      beatEngine.reset();
+      setBpm(0);
+      setSyncRunning(false);
+      setAutoBpm('none');
+    }
+  }
+
+  // ── Music v1: learn the exact beat of a streamed track ──
+  // Consent = pressing Learn: it opens the browser's tab-audio picker (the
+  // same capture as "Tab audio"). Confident live passes are mapped from
+  // the wall clock onto the player's clock until two agree; the result is
+  // saved per source + track id, and the capture this started is stopped.
+  async function handleLearn() {
+    const source = sourceRef.current;
+    const tid = source?.currentTrackId() ?? null;
+    if (!source || !tid) return;
+    coachOnce('learn');
+    const startedCapture = micEq.getSource() !== 'display';
+    if (startedCapture) {
+      await startCapture('display');
+      if (micEq.getSource() !== 'display') return; // picker cancelled: error shown
+    }
+    learnRef.current = { session: new LearnSession(tid), startedCapture };
+    setLearning({ observations: 0 });
+    if (source.isPaused()) source.play();
+  }
+
+  function cancelLearn() {
+    const learn = learnRef.current;
+    learnRef.current = null;
+    setLearning(null);
+    if (learn?.startedCapture && micEq.getSource() === 'display') stopCapture();
+  }
+
+  function handleForget() {
+    if (!trackKey) return;
+    forgetLearned(trackKey);
+    setLearned(null);
+  }
+
+  /** Called with every live essentia result; true when it finished a
+   *  learning pass (the capture may be gone — callers must stop). */
+  const learnObserveRef = useRef<(r: LiveBeatResult) => boolean>(() => false);
+  learnObserveRef.current = (r) => {
+    const learn = learnRef.current;
+    const source = sourceRef.current;
+    if (!learn || !source) return false;
+    if (source.currentTrackId() !== learn.session.trackId || source.isPaused()) return false;
+    const pos = source.positionMs();
+    if (pos === null) return false;
+    const firstBeatMs = trackPhaseFromWallBeat(r.lastBeatWallMs, intervalForBpm(r.bpm), pos, performance.now());
+    const out = learn.session.add({ bpm: r.bpm, firstBeatMs, confidence: r.confidence });
+    setLearning({ observations: learn.session.observations });
+    if (!out) return false;
+    saveLearned(learn.session.trackId, out);
+    learnRef.current = null;
+    setLearning(null);
+    setLearned(out);
+    setTrackKey(learn.session.trackId);
+    if (learn.startedCapture) {
+      stopCapture(); // switches the grid to the learned one
+      return true;
+    }
+    return false;
+  };
+
+  /** Music v1 — warm the BPM of the next tracks of a saved playlist, so a
+   *  track change arms the grid at once. */
+  function prefetchAhead(pl: SavedPlaylist, idx: number) {
+    const n = pl.tracks.length;
+    for (let k = 1; k <= Math.min(3, n - 1); k++) {
+      const i = (idx + k) % n;
+      const t = pl.tracks[i];
+      if (!t || t.bpm !== null || getLearned(t.uri) || prefetchingRef.current.has(t.uri)) continue;
+      if (sourceOfId(t.uri)?.isCollection(t.uri) !== false) continue;
+      prefetchingRef.current.add(t.uri);
+      void lookupBpmForId(t.uri).then((r) => {
+        prefetchingRef.current.delete(t.uri);
+        if (!r) return;
+        const cur = loadPlaylists().find((p) => p.id === pl.id)?.tracks[i];
+        if (!cur || cur.uri !== t.uri || cur.bpm !== null) return;
+        setPlaylists(setTrackBpm(pl.id, i, r.bpm));
+      });
+    }
+  }
 
   // Restore the persisted link on first open.
   useEffect(() => {
@@ -397,6 +556,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
   const essentiaLockRef = useRef(0);
   useEffect(() => {
     return liveEssentia.onResult((r) => {
+      if (learnObserveRef.current(r)) return;
       if (r.confidence < 0.35) return;
       essentiaLockRef.current = performance.now();
       beatEngine.setBase('wall');
@@ -567,24 +727,25 @@ export function MusicDock({ onClose }: MusicDockProps) {
 
   // Play a playlist from a track index — loads the embed with the
   // pre-analyzed BPM (instant grid, no lookup) and starts sync.
-  async function playPlaylistTrack(pl: SavedPlaylist, idx: number) {
+  async function playPlaylistTrack(pl: SavedPlaylist, idx: number, opts?: { autoplay?: boolean }) {
     const track = pl.tracks[idx];
     if (!track) return;
     userStoppedRef.current = false;
     setNowPlaying({ id: pl.id, idx });
-    await loadTrack(track.url, track.bpm);
+    prefetchAhead(pl, idx);
+    await loadTrack(track.url, track.bpm, opts);
     if (track.bpm) {
       beatEngine.start();
       setSyncRunning(true);
     }
   }
 
-  function nextTrack() {
+  function nextTrack(opts?: { autoplay?: boolean }) {
     if (!nowPlaying) return;
     const pl = playlists.find((p) => p.id === nowPlaying.id);
     if (!pl) return;
     const next = (nowPlaying.idx + 1) % pl.tracks.length;
-    void playPlaylistTrack(pl, next);
+    void playPlaylistTrack(pl, next, opts);
   }
 
   function stopCapture() {
@@ -598,6 +759,16 @@ export function MusicDock({ onClose }: MusicDockProps) {
     setLive(null);
     setMicOn(false);
     setCaptureSource(null);
+    // Music v1 — a learning pass cannot go on without the capture; and a
+    // track with a learned grid goes back onto the player's clock.
+    if (learnRef.current) {
+      learnRef.current = null;
+      setLearning(null);
+    }
+    const source = sourceRef.current;
+    const tid = loadedUrlRef.current ? source?.currentTrackId() ?? null : null;
+    const entry = getLearned(tid);
+    if (source && tid && entry) applyLearned(source, entry, tid);
   }
 
   // ── SP-9: local audio file ──
@@ -838,7 +1009,13 @@ export function MusicDock({ onClose }: MusicDockProps) {
     autoBpm === 'looking'
       ? 'detecting BPM…'
       : bpm > 0
-        ? `${bpm} BPM${autoBpm === 'found' ? ' · auto · tap once to align' : ''}`
+        ? `${bpm} BPM${
+            autoBpm !== 'found'
+              ? ''
+              : learned && Math.abs(learned.bpm - bpm) < 0.05
+                ? ' · learned'
+                : ' · auto · tap once to align'
+          }`
         : savedBpm
           ? `saved ${savedBpm} BPM, tap to set the phase`
           : loadedIsCollection
@@ -1045,6 +1222,44 @@ export function MusicDock({ onClose }: MusicDockProps) {
           </button>
         )}
       </div>
+
+      {/* Music v1 — learn the exact beat of this track once (tab capture,
+          with consent), then sync from the first beat with no capture. */}
+      {loadedUrl && trackKey && (canCaptureTab || learned) && (
+        <div className="music-dock-beat music-dock-learn">
+          {learning ? (
+            <>
+              <span className="music-dock-hint" role="status">
+                Learning the beat… {learning.observations}/{LEARN_AGREEMENT} steady passes, keep the track playing
+              </span>
+              <button type="button" className="music-dock-beat-btn" onClick={cancelLearn}>
+                Cancel
+              </button>
+            </>
+          ) : learned ? (
+            <>
+              <span className="music-dock-hint">
+                Learned: {learned.bpm} BPM, first beat at {(learned.firstBeatMs / 1000).toFixed(2)} s
+              </span>
+              <button
+                type="button"
+                className="music-dock-beat-btn"
+                onClick={handleForget}
+                aria-label="Forget the learned beat of this track"
+              >
+                Forget
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="music-dock-beat-btn" onClick={() => void handleLearn()}>
+                <Icon icon={Ear} size="sm" aria-hidden /> Learn beat
+              </button>
+              <span className="music-dock-hint">captures this tab’s audio once, saved in this browser</span>
+            </>
+          )}
+        </div>
+      )}
 
       {/* M.10 — manual tempo (TAP + presets) folded away; most users
           never need it now that detection auto-syncs. */}
@@ -1357,7 +1572,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
                           ? ` · ${pl.tracks[nowPlaying!.idx]!.bpm} BPM`
                           : ' · set BPM above'}
                       </span>
-                      <button type="button" className="music-dock-pl-next" onClick={nextTrack} title="Next track" aria-label="Next track">
+                      <button type="button" className="music-dock-pl-next" onClick={() => nextTrack()} title="Next track" aria-label="Next track">
                         <Icon icon={SkipForward} size="sm" aria-hidden />
                       </button>
                     </div>
