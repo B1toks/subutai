@@ -1252,7 +1252,13 @@ export function MusicDock({ onClose }: MusicDockProps) {
             </>
           ) : (
             <>
-              <button type="button" className="music-dock-beat-btn" onClick={() => void handleLearn()}>
+              {/* Inline, not MusicDock.css: that file is in the first load. */}
+              <button
+                type="button"
+                className="music-dock-beat-btn"
+                style={{ flex: 'none', whiteSpace: 'nowrap' }}
+                onClick={() => void handleLearn()}
+              >
                 <Icon icon={Ear} size="sm" aria-hidden /> Learn beat
               </button>
               <span className="music-dock-hint">captures this tab’s audio once, saved in this browser</span>
