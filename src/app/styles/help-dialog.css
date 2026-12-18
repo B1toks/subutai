@@ -23,6 +23,23 @@
   color: var(--text);
 }
 
+.help-x-btn {
+  position: sticky;
+  top: 0;
+  float: right;
+  width: 36px;
+  height: 36px;
+  margin: -12px -12px 0 8px;
+  border: 1px solid var(--btn-border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 1;
+}
+
 .help-dialog h2 {
   font-size: 22px;
   margin-bottom: 12px;

@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { User } from 'firebase/auth';
-import { Cast, Disc3, HelpCircle, Menu, MessageSquare, SlidersHorizontal, Trophy } from 'lucide-react';
+import { Cast, Disc3, HelpCircle, Menu, MessageSquare, SlidersHorizontal, Trophy, X } from 'lucide-react';
 import { AudioToggle } from './AudioToggle';
 import { Effects3DToggle } from './Effects3DToggle';
 import { Icon } from '../components/Icon';
@@ -88,6 +88,18 @@ export function AppHeader({
         aria-label="Tools and settings"
       >
         <Icon icon={Menu} size="md" aria-hidden />
+      </button>
+      {/* The open phone drawer's own close button, at its top (CSS places
+          it over the menu rail or the setup panel; hidden otherwise). The
+          setup panel covers the header's buttons, and a scrim strip is
+          not something anyone looks for. */}
+      <button
+        type="button"
+        className="mobile-drawer-close"
+        onClick={() => setMobilePanel('none')}
+        aria-label="Close panel"
+      >
+        <Icon icon={X} size="md" aria-hidden />
       </button>
       <div className="app-brand">
         <NeonLogo />

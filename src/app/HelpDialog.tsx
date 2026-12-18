@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 interface HelpDialogProps {
   /** R14 — the display scale (CSS zoom on <body>) and its setter (useBoardSize). */
   uiScale: number;
@@ -13,9 +15,22 @@ interface HelpDialogProps {
  * set; it reads nothing of the game. Order does not matter.
  */
 export function HelpDialog({ uiScale, pickUiScale, onClose, onReplayTutorial }: HelpDialogProps) {
+  // Escape closes it, as the other dialogs.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <div className="help-backdrop" onClick={onClose}>
       <div className="help-dialog" onClick={(e) => e.stopPropagation()}>
+        {/* On a phone the dialog fills the screen and "Close" is at the
+            end of the rules: this one stays at the top while it scrolls. */}
+        <button type="button" className="help-x-btn" onClick={onClose} aria-label="Close rules">
+          &times;
+        </button>
         <h2>Subutai &mdash; Auxetic Chess960</h2>
         <p>
           Subutai combines <strong>Chess960</strong> (Fischer random chess) with an

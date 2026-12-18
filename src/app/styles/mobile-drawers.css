@@ -16,6 +16,7 @@
 
 .mobile-panel-buttons { display: none; }
 .mobile-scrim { display: none; }
+.mobile-drawer-close { display: none; }
 
 @media (max-width: 720px) {
   /* fix/mobile-ui 2 — the setup button is the header's right edge, the
@@ -73,7 +74,8 @@
     justify-content: flex-start;
     align-items: center;
     gap: var(--space-2);
-    padding: calc(14px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+    /* The top 66px hold the drawer's close button (.mobile-drawer-close). */
+    padding: calc(66px + env(safe-area-inset-top, 0px)) 0 calc(14px + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
     background: var(--bg-card);
     border-right: 1px solid var(--border-subtle);
     overflow-y: auto;
@@ -94,7 +96,7 @@
     width: min(86vw, 340px);
     z-index: 940;
     margin: 0;
-    padding: calc(14px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) 14px;
+    padding: calc(64px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) 14px;
     background: var(--bg);
     border-left: 1px solid var(--border-subtle);
     overflow-y: auto;
@@ -103,6 +105,32 @@
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .app-root[data-mobile-panel='setup'] .right-sidebar { transform: none; }
+
+  /* ── the open drawer's close button, at its top ── */
+  .mobile-drawer-close {
+    display: inline-flex;
+    position: fixed;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    z-index: 950;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    border: 1px solid var(--btn-border);
+    background: var(--bg-elevated);
+    color: var(--text);
+    cursor: pointer;
+    visibility: hidden;
+  }
+  .app-root[data-mobile-panel='menu'] .mobile-drawer-close {
+    visibility: visible;
+    left: calc(22px + env(safe-area-inset-left, 0px));
+  }
+  .app-root[data-mobile-panel='setup'] .mobile-drawer-close {
+    visibility: visible;
+    right: calc(14px + env(safe-area-inset-right, 0px));
+  }
 
   /* With the sidebar out of the flow the board gets the whole width. */
   .app-body { grid-template-columns: minmax(0, 1fr); }
