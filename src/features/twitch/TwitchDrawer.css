@@ -1,0 +1,97 @@
+/* The Twitch panel on a phone: a drawer from the right edge.
+   Imported by TwitchPanel.tsx, so it loads with the panel's chunk and
+   not with the first load (App.css keeps the desktop panel only).
+   Open, it covers the right side over a scrim; tucked away, it slides
+   out and a small button at the bottom right brings it back. */
+
+@media (max-width: 720px) {
+  /* .is-docked-right too: a dock chosen on a desktop is kept in storage. */
+  .twitch-panel,
+  .twitch-panel.is-docked-right {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    width: min(340px, 88vw);
+    height: auto;
+    border-right: none;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    transition: transform 220ms ease-out, visibility 0s linear 0s;
+    /* A sideways swipe reaches the panel; the feed still scrolls. */
+    touch-action: pan-y;
+  }
+
+  .twitch-panel.is-tucked {
+    transform: translateX(100%);
+    box-shadow: none;
+    visibility: hidden;
+    transition: transform 220ms ease-in, visibility 0s linear 220ms;
+  }
+
+  /* Docking to a right column is a desktop layout. */
+  .twitch-dock-btn { display: none; }
+}
+
+.twitch-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 899;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.45);
+  cursor: default;
+}
+
+.twitch-drawer-fab {
+  position: fixed;
+  right: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 899;
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--btn-border);
+  border-radius: 50%;
+  background: var(--bg-panel);
+  color: #a970ff; /* twitch purple, as the panel title */
+  box-shadow: var(--shadow-elevated, 0 12px 40px rgba(0, 0, 0, 0.5));
+  cursor: pointer;
+}
+
+.twitch-drawer-fab-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.twitch-drawer-fab-dot.is-waiting { background: var(--text-muted); }
+
+.twitch-drawer-fab-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #a970ff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twitch-panel,
+  .twitch-panel.is-tucked { transition: none; }
+}

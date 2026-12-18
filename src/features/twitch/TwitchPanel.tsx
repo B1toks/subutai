@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Cast, GripVertical, PanelRight, X } from 'lucide-react';
+import { Cast, ChevronRight, GripVertical, PanelRight, X } from 'lucide-react';
 import { Icon } from '../../components/Icon';
 import { twitchChat, type TwitchChatMessage, type TwitchChatStatus } from '../../integrations/twitch/chat';
 import { twitchGame } from '../../integrations/twitch/game';
@@ -15,6 +15,8 @@ import { PREDICTION_LOCK_MOVE } from '../../integrations/twitch/predictions';
 import { loadEmoteMap, type EmoteMap } from '../../integrations/twitch/seventv';
 import { dockLayout, DOCK_WIDTH } from '../../ui/dockLayout';
 import { localData, LOCAL_KEYS } from '../../infra/localData';
+// The phone drawer: loaded with this chunk, so the first load stays as is.
+import './TwitchDrawer.css';
 
 const CHANNEL_KEY = LOCAL_KEYS.twitchChannel;
 const POS_KEY = LOCAL_KEYS.twitchPos;
@@ -23,6 +25,10 @@ const LEADERBOARD_SIZE = 10;
 /** Change / Disconnect: pills sized to their words (the mode pills share
  *  the row's width). Inline, so the first-load stylesheet stays as is. */
 const SESSION_BTN: React.CSSProperties = { flex: '0 0 auto', padding: '5px 12px' };
+/** Where the panel turns into the phone drawer (TwitchDrawer.css). */
+const PHONE_QUERY = '(max-width: 720px)';
+/** A swipe to the right this long (px), mostly sideways, tucks it away. */
+const SWIPE_PX = 60;
 
 interface TwitchPanelProps {
   onClose: () => void;
@@ -120,6 +126,49 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
   });
   const feedRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  // ── phone: a drawer from the right edge ──
+  // Open, it takes the side of the screen; tucked away (the chevron, a
+  // tap on the scrim, or a swipe to the right), only a small button stays
+  // at the bottom right, and the chat, its votes and calls go on. The
+  // panel stays mounted either way: closing (X) is what leaves the chat.
+  const [isPhone, setIsPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  const [tucked, setTucked] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const sync = () => setIsPhone(mq.matches);
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  const drawerTucked = isPhone && tucked;
+  // The header's Twitch button (in the phone's tools drawer) opens a
+  // tucked drawer instead of closing the panel: caught here, in the
+  // capture phase, before the header's own handler, so the app shell
+  // (first load) needs no new state for it.
+  useEffect(() => {
+    if (!drawerTucked) return;
+    const onClick = (e: MouseEvent) => {
+      const btn = (e.target as Element | null)?.closest?.('[data-tour="twitch"]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setTucked(false);
+    };
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
+  }, [drawerTucked]);
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
+  const onSwipeStart = (e: React.PointerEvent) => {
+    swipeRef.current = isPhone && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+  };
+  const onSwipeEnd = (e: React.PointerEvent) => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (dx > SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) setTucked(true);
+  };
 
   // R3 — reserve a right column in the app layout while docked on desktop
   // so the board and shell slide clear of the stream panel. Mobile
@@ -352,26 +401,67 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
   // "fixed relative to the transformed box" and break both the default
   // placement and drag math.
   return createPortal(
+    <>
+    {isPhone && !tucked && (
+      <button
+        type="button"
+        className="twitch-drawer-scrim"
+        onClick={() => setTucked(true)}
+        aria-hidden
+        tabIndex={-1}
+      />
+    )}
+    {drawerTucked && (
+      <button
+        type="button"
+        className="twitch-drawer-fab"
+        onClick={() => setTucked(false)}
+        aria-label={secondsLeft > 0 ? `Show Twitch chat, vote ends in ${secondsLeft} s` : 'Show Twitch chat'}
+      >
+        <Icon icon={Cast} size="md" aria-hidden />
+        {secondsLeft > 0 ? (
+          <span className="twitch-drawer-fab-badge" aria-hidden>{secondsLeft}</span>
+        ) : joined ? (
+          <span className={`twitch-drawer-fab-dot${connected ? '' : ' is-waiting'}`} aria-hidden />
+        ) : null}
+      </button>
+    )}
     <aside
-      className={`twitch-panel${dockedRight ? ' is-docked-right' : ''}`}
+      className={`twitch-panel${dockedRight ? ' is-docked-right' : ''}${drawerTucked ? ' is-tucked' : ''}`}
       ref={panelRef}
       style={panelStyle}
       aria-label="Twitch chat"
+      aria-hidden={drawerTucked || undefined}
+      inert={drawerTucked}
+      onPointerDown={onSwipeStart}
+      onPointerUp={onSwipeEnd}
+      onPointerCancel={() => { swipeRef.current = null; }}
     >
       <div
         className="twitch-panel-header twitch-drag-handle"
         onPointerDown={onDragStart}
         onDoubleClick={resetPos}
-        title="Drag to move · double-click to reset position"
+        title={isPhone ? undefined : 'Drag to move · double-click to reset position'}
       >
         <span className="twitch-panel-title">
-          <Icon icon={GripVertical} size="sm" aria-hidden />
+          {!isPhone && <Icon icon={GripVertical} size="sm" aria-hidden />}
           <Icon icon={Cast} size="md" aria-hidden /> Twitch
         </span>
         <span className="twitch-header-actions">
+          {isPhone && (
+            <button
+              type="button"
+              className="twitch-close-btn"
+              onClick={() => setTucked(true)}
+              aria-label="Tuck the Twitch chat away"
+              title="Tuck away (the chat stays on)"
+            >
+              <Icon icon={ChevronRight} size="sm" aria-hidden />
+            </button>
+          )}
           <button
             type="button"
-            className={`twitch-close-btn${dockedRight ? ' is-on' : ''}`}
+            className={`twitch-close-btn twitch-dock-btn${dockedRight ? ' is-on' : ''}`}
             onClick={() => {
               setDockedRight((v) => {
                 const next = !v;
@@ -583,7 +673,8 @@ export function TwitchPanel({ onClose }: TwitchPanelProps) {
           </div>
         </>
       )}
-    </aside>,
+    </aside>
+    </>,
     document.body,
   );
 }

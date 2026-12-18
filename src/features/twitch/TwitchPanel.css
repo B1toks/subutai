@@ -317,15 +317,6 @@
   color: var(--text);
 }
 
-/* Narrow screens: the panel becomes a bottom sheet so it never covers
-   the whole board. */
-@media (max-width: 720px) {
-  .twitch-panel {
-    top: auto;
-    left: 12px;
-    right: 12px;
-    height: 42vh;
-    width: auto;
-  }
-}
+/* Narrow screens: a drawer from the right edge, in TwitchDrawer.css
+   (loaded with the panel, not with the first load). */
 
