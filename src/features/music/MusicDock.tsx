@@ -7,7 +7,10 @@ import {
 } from 'lucide-react';
 import { Icon } from '../../components/Icon';
 import { beatEngine } from '../../integrations/music/beatEngine';
-import { lookupBpm, analyzeTrack } from '../../integrations/music/autoBpm';
+import {
+  resolveUrl, lookupBpmForId, analyzeUrl,
+  type MusicSource, type PlayerEvent, type SourceKind,
+} from '../../integrations/music/sources';
 import { analyzeAudioBuffer } from '../../integrations/music/fileBpm';
 import { analyzeWithEssentia } from '../../integrations/music/essentiaBpm';
 import { liveEssentia } from '../../integrations/music/liveEssentia';
@@ -64,7 +67,6 @@ const TEMPO_PRESETS: { label: string; bpm: number }[] = [
   { label: 'House', bpm: 124 },
   { label: 'DnB', bpm: 174 },
 ];
-const URL_RE = /open\.spotify\.com\/(?:embed\/)?(track|playlist|album)\/([a-zA-Z0-9]+)/;
 
 /* R4 — first-press coach-marks: the music dock is dense, so the first
  * time a viewer touches each key control we surface a one-line "what /
@@ -101,71 +103,12 @@ const MUSIC_COACH: Record<string, { title: string; body: string }> = {
   },
 };
 
-interface SpotifyController {
-  addListener: (event: string, cb: (e: { data: { position: number; duration: number; isPaused: boolean } }) => void) => void;
-  loadUri: (uri: string) => void;
-  pause?: () => void;
-  destroy: () => void;
-}
-
-interface SpotifyIFrameAPI {
-  createController: (
-    el: HTMLElement,
-    options: { uri: string; width?: string | number; height?: string | number },
-    cb: (controller: SpotifyController) => void,
-  ) => void;
-}
-
-declare global {
-  interface Window {
-    onSpotifyIframeApiReady?: (api: SpotifyIFrameAPI) => void;
-    __spotifyIframeApi?: SpotifyIFrameAPI;
-  }
-}
-
-const API_SRC = 'https://open.spotify.com/embed/iframe-api/v1';
-const API_LOAD_TIMEOUT_MS = 12_000;
-
-/** Load the IFrame API script once; resolves with the API object.
- *  V1 — rejects when the script never arrives (ad blocker, offline,
- *  CSP): the dock used to sit on "Loading player…" forever. A failed
- *  attempt is forgotten so the next Load can retry. */
-let apiLoad: Promise<SpotifyIFrameAPI> | null = null;
-function loadIframeApi(): Promise<SpotifyIFrameAPI> {
-  if (window.__spotifyIframeApi) return Promise.resolve(window.__spotifyIframeApi);
-  if (apiLoad) return apiLoad;
-  apiLoad = new Promise<SpotifyIFrameAPI>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      apiLoad = null;
-      reject(new Error('SPOTIFY_API_TIMEOUT'));
-    }, API_LOAD_TIMEOUT_MS);
-    window.onSpotifyIframeApiReady = (api) => {
-      clearTimeout(timer);
-      window.__spotifyIframeApi = api;
-      resolve(api);
-    };
-    const existing = document.querySelector(`script[src="${API_SRC}"]`);
-    if (!existing) {
-      const s = document.createElement('script');
-      s.src = API_SRC;
-      s.async = true;
-      s.onerror = () => {
-        clearTimeout(timer);
-        apiLoad = null;
-        s.remove();
-        reject(new Error('SPOTIFY_API_BLOCKED'));
-      };
-      document.body.appendChild(s);
-    }
-  });
-  return apiLoad;
-}
-
-/** V1 — BPM memory is keyed by the canonical spotify:<type>:<id> URI so a
- *  link with tracking params (?si=…) or the /embed/ form still hits the
- *  same entry. Falls back to the raw-URL key older builds wrote. */
+/** V1 — BPM memory is keyed by the canonical source id
+ *  (spotify:<type>:<id>, soundcloud:<path>) so a link with tracking
+ *  params (?si=…) or the /embed/ form still hits the same entry. Falls
+ *  back to the raw-URL key older builds wrote. */
 function bpmKey(url: string): string {
-  return parseSpotifyUrl(url)?.uri ?? url;
+  return resolveUrl(url)?.id ?? url;
 }
 function savedBpmFor(url: string): number | undefined {
   const map = readBpmMap();
@@ -177,19 +120,6 @@ function rememberBpm(url: string, bpm: number): void {
   try {
     localData.set(BPM_MAP_KEY, JSON.stringify(map));
   } catch { /* private mode */ }
-}
-
-function parseSpotifyUrl(
-  url: string,
-): { uri: string; height: number; type: 'track' | 'playlist' | 'album' } | null {
-  const m = url.match(URL_RE);
-  if (!m) return null;
-  const [, type, id] = m;
-  return {
-    uri: `spotify:${type}:${id}`,
-    height: type === 'track' ? 80 : 152,
-    type: type as 'track' | 'playlist' | 'album',
-  };
 }
 
 function readBpmMap(): Record<string, number> {
@@ -283,7 +213,12 @@ export function MusicDock({ onClose }: MusicDockProps) {
   }, []);
 
   const embedHostRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<SpotifyController | null>(null);
+  // Music v1 — the source whose player is showing (Spotify, SoundCloud…),
+  // and one host element per source inside the embed host, so switching
+  // sources hides a player instead of destroying it.
+  const sourceRef = useRef<MusicSource | null>(null);
+  const slotsRef = useRef(new Map<SourceKind, HTMLDivElement>());
+  const usedSourcesRef = useRef(new Set<MusicSource>());
   // SP-3 — mirrors loadedUrl for the async BPM lookup's stale-result
   // guard (the closure captured at call time would go stale otherwise).
   const loadedUrlRef = useRef('');
@@ -301,8 +236,9 @@ export function MusicDock({ onClose }: MusicDockProps) {
    *    Deezer auto-detect (a tap later just fixes the phase).
    */
   async function loadTrack(url: string, knownBpm?: number | null) {
-    const parsed = parseSpotifyUrl(url);
-    if (!parsed || !embedHostRef.current) return;
+    const hit = resolveUrl(url);
+    if (!hit || !embedHostRef.current) return;
+    const { source, id } = hit;
     try {
       localData.set(URL_KEY, url);
     } catch { /* private mode */ }
@@ -310,10 +246,14 @@ export function MusicDock({ onClose }: MusicDockProps) {
     setPlayerState('loading');
     setLoadedUrl(url);
     loadedUrlRef.current = url;
+    // Music v1 — a link from another source: pause the old player (it
+    // stays mounted, just hidden) so two players never overlap.
+    if (sourceRef.current && sourceRef.current !== source) sourceRef.current.pause();
+    sourceRef.current = source;
     // M.11 — if live capture (tab/mic) is running, IT owns the beat grid
-    // (wall base, always advancing). Loading a Spotify embed must NOT
-    // reset that grid or fight its tempo — only swap the player. This is
-    // the race that left the board frozen on a stale track BPM.
+    // (wall base, always advancing). Loading an embed must NOT reset that
+    // grid or fight its tempo — only swap the player. This is the race
+    // that left the board frozen on a stale track BPM.
     const liveOwns = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
     if (!liveOwns) beatEngine.setBase('track');
     const saved = knownBpm ?? savedBpmFor(url);
@@ -324,7 +264,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
     } else if (saved) {
       beatEngine.setGrid(saved, 0);
       setAutoBpm('found');
-    } else if (parsed.type !== 'track') {
+    } else if (source.isCollection(id)) {
       // SP-8 — playlist/album: oEmbed returns the COLLECTION name, not a
       // track, so a per-track BPM lookup is meaningless. The honest path
       // is live detection (Tab audio) or TAP. Leave the grid uncalibrated.
@@ -334,7 +274,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
       // SP-3 — no saved BPM: keyless oEmbed → Deezer lookup.
       setAutoBpm('looking');
       const target = url;
-      void lookupBpm(target).then((result) => {
+      void lookupBpmForId(id).then((result) => {
         if (loadedUrlRef.current !== target) return;
         // M.11 — a live capture may have taken over during the lookup;
         // don't clobber it. Cache the BPM but leave the engine alone.
@@ -345,78 +285,92 @@ export function MusicDock({ onClose }: MusicDockProps) {
           setAutoBpm('found');
           if (!liveNow) {
             beatEngine.setGrid(result.bpm, 0);
-            // The grid starts when the embed actually plays (see the
-            // playback_update listener) — that's when the board should
-            // pulse. No frozen "synced but still" state.
+            // The grid starts when the player actually plays (see
+            // onPlayerEvent) — that's when the board should pulse. No
+            // frozen "synced but still" state.
           }
         } else {
           setAutoBpm('none');
         }
       });
     }
-    // (track-base grids start on the embed's playback_update, below)
+    // (track-base grids start on the player's progress events, below)
     setBpm(beatEngine.getBpm());
 
-    if (controllerRef.current) {
-      controllerRef.current.loadUri(parsed.uri);
-      setPlayerState('ready');
-      return;
-    }
-    let api: SpotifyIFrameAPI;
+    const slot = slotFor(source.kind);
+    if (!slot) return;
+    usedSourcesRef.current.add(source);
+    const wasMounted = source.isMounted();
+    let result: 'ready' | 'stale';
     try {
-      api = await loadIframeApi();
+      result = await source.mount(slot, id, {
+        onEvent: (e) => onPlayerEventRef.current(source, e),
+        isCurrent: () => loadedUrlRef.current === url && embedHostRef.current !== null,
+      });
     } catch {
       // Player script blocked / offline: keep the beat grid (Deezer BPM
       // still arrives) but say so instead of spinning forever.
       if (loadedUrlRef.current === url) setPlayerState('error');
       return;
     }
-    if (loadedUrlRef.current !== url || !embedHostRef.current) return;
-    // The API replaces the host node — keep a dedicated child for it.
-    const slot = document.createElement('div');
-    embedHostRef.current.innerHTML = '';
-    embedHostRef.current.appendChild(slot);
-    api.createController(
-      slot,
-      { uri: parsed.uri, width: '100%', height: parsed.height },
-      (controller) => {
-        controllerRef.current = controller;
-        controller.addListener('playback_update', (e) => {
-          // M.11 — live capture owns the grid; ignore embed playback then.
-          const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
-          if (liveNow) return;
-          beatEngine.feedPlayback(e.data.position, e.data.isPaused);
-          // Start the grid the moment the track actually plays, so the
-          // board pulses in lock-step with real playback (and naturally
-          // pauses when the track is paused — frozen track clock = no
-          // beats). Fixes "synced but the board doesn't move".
-          if (
-            !e.data.isPaused &&
-            beatEngine.getBpm() > 0 &&
-            !beatEngine.isRunning() &&
-            !userStoppedRef.current
-          ) {
-            beatEngine.start();
-            setSyncRunning(true);
-          }
-        });
-        setPlayerState('ready');
-      },
-    );
+    if (result === 'ready' && (wasMounted || loadedUrlRef.current === url)) setPlayerState('ready');
   }
+
+  /** One host element per source inside the embed host; shows only
+   *  `kind`'s. Null when the dock is not mounted. */
+  function slotFor(kind: SourceKind): HTMLDivElement | null {
+    const host = embedHostRef.current;
+    if (!host) return null;
+    let slot = slotsRef.current.get(kind);
+    if (!slot || !host.contains(slot)) {
+      slot = document.createElement('div');
+      slot.dataset.source = kind;
+      host.appendChild(slot);
+      slotsRef.current.set(kind, slot);
+    }
+    for (const [k, el] of slotsRef.current) el.style.display = k === kind ? '' : 'none';
+    return slot;
+  }
+
+  /** Playback events from whichever source is playing. A ref so the
+   *  listener a player captured at mount always runs the latest code. */
+  const onPlayerEventRef = useRef<(source: MusicSource, e: PlayerEvent) => void>(() => {});
+  onPlayerEventRef.current = (source, e) => {
+    // Only the visible player drives the grid.
+    if (source !== sourceRef.current) return;
+    if (e.type !== 'progress') return;
+    // M.11 — live capture owns the grid; ignore embed playback then.
+    const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
+    if (liveNow) return;
+    beatEngine.feedPlayback(e.positionMs, e.paused);
+    // Start the grid the moment the track actually plays, so the
+    // board pulses in lock-step with real playback (and naturally
+    // pauses when the track is paused — frozen track clock = no
+    // beats). Fixes "synced but the board doesn't move".
+    if (
+      !e.paused &&
+      beatEngine.getBpm() > 0 &&
+      !beatEngine.isRunning() &&
+      !userStoppedRef.current
+    ) {
+      beatEngine.start();
+      setSyncRunning(true);
+    }
+  };
 
   // Restore the persisted link on first open.
   useEffect(() => {
-    if (urlInput && parseSpotifyUrl(urlInput)) void loadUrl();
+    if (urlInput && resolveUrl(urlInput)) void loadUrl();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The controller survives dock close (music keeps playing) — App
   // keeps the dock mounted; only unmount tears the player down.
   useEffect(() => {
+    const used = usedSourcesRef.current;
     return () => {
-      controllerRef.current?.destroy();
-      controllerRef.current = null;
+      used.forEach((src) => src.unmount());
+      used.clear();
       // SP-9 — release the local file element + object URL.
       audioElRef.current?.pause();
       if (fileUrlRef.current) URL.revokeObjectURL(fileUrlRef.current);
@@ -562,16 +516,15 @@ export function MusicDock({ onClose }: MusicDockProps) {
     const urls = builderText
       .split(/[\s,]+/)
       .map((u) => u.trim())
-      .filter((u) => parseSpotifyUrl(u));
+      .filter((u) => resolveUrl(u));
     if (urls.length === 0) return;
     setAnalyzing({ done: 0, total: urls.length });
     const tracks: PlaylistTrack[] = [];
     for (let i = 0; i < urls.length; i++) {
       const url = urls[i];
-      const parsed = parseSpotifyUrl(url)!;
-      const info = await analyzeTrack(url);
+      const info = await analyzeUrl(url);
       if (info) {
-        tracks.push({ url, uri: parsed.uri, title: info.title, bpm: info.bpm });
+        tracks.push({ url, uri: info.id, title: info.title, bpm: info.bpm });
       }
       setAnalyzing({ done: i + 1, total: urls.length });
     }
@@ -648,8 +601,8 @@ export function MusicDock({ onClose }: MusicDockProps) {
   // sample-locked grid driven by the element's own clock. The same
   // element feeds the equalizer (real spectrum) and plays audibly.
   async function onPickFile(file: File) {
-    // Pause any Spotify embed so two sources don't overlap.
-    controllerRef.current?.pause?.();
+    // Pause any embed player so two sources don't overlap.
+    sourceRef.current?.pause();
     // Fresh element per file — sidesteps the once-per-element limit on
     // createMediaElementSource.
     audioElRef.current?.pause();
@@ -875,7 +828,8 @@ export function MusicDock({ onClose }: MusicDockProps) {
 
   const savedBpm = loadedUrl ? savedBpmFor(loadedUrl) : undefined;
   // SP-8 — a playlist/album can't be per-track-analyzed; steer to live/tap.
-  const loadedIsCollection = loadedUrl ? parseSpotifyUrl(loadedUrl)?.type !== 'track' : false;
+  const loadedHit = loadedUrl ? resolveUrl(loadedUrl) : null;
+  const loadedIsCollection = loadedHit ? loadedHit.source.isCollection(loadedHit.id) : false;
   const tapsHint =
     autoBpm === 'looking'
       ? 'detecting BPM…'
@@ -1008,7 +962,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
           type="button"
           className="music-dock-load-btn"
           onClick={() => void loadUrl()}
-          disabled={!parseSpotifyUrl(urlInput)}
+          disabled={!resolveUrl(urlInput)}
         >
           Load
         </button>
@@ -1056,14 +1010,14 @@ export function MusicDock({ onClose }: MusicDockProps) {
       {playerState === 'loading' && (
         <div className="twitch-status">Loading player…</div>
       )}
-      {playerState === 'ready' && loadedUrl && (
+      {playerState === 'ready' && loadedHit?.source.kind === 'spotify' && (
         <div className="music-dock-hint music-dock-hint-row">
           Full tracks need a Spotify login in this browser; otherwise the embed plays 30s previews. For an exact beat grid use a local file or Tab audio.
         </div>
       )}
       {playerState === 'error' && (
         <div className="twitch-status twitch-status-error">
-          Spotify player could not load (blocked or offline). The beat grid still works with Tab audio, a local file, or tap tempo.
+          {loadedHit?.source.label ?? 'The'} player could not load (blocked or offline). The beat grid still works with Tab audio, a local file, or tap tempo.
         </div>
       )}
 

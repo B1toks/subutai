@@ -35,12 +35,16 @@ export interface AutoBpmResult {
   label: string;
 }
 
-/** oEmbed gives the track title; author_name is the artist. */
-async function fetchTrackLabel(spotifyUrl: string): Promise<{ title: string; artist: string } | null> {
+/** oEmbed gives the track title; author_name is the artist.
+ *  Music v1 — generic over the provider: Spotify and SoundCloud both
+ *  serve oEmbed with CORS (`Access-Control-Allow-Origin: *`). */
+export async function fetchOEmbed(
+  endpoint: string,
+  pageUrl: string,
+): Promise<{ title: string; artist: string } | null> {
   try {
-    const res = await fetch(
-      `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyUrl)}`,
-    );
+    const sep = endpoint.includes('?') ? '&' : '?';
+    const res = await fetch(`${endpoint}${sep}url=${encodeURIComponent(pageUrl)}`);
     if (!res.ok) return null;
     const data = (await res.json()) as OEmbedResponse;
     if (!data.title) return null;
@@ -48,6 +52,10 @@ async function fetchTrackLabel(spotifyUrl: string): Promise<{ title: string; art
   } catch {
     return null;
   }
+}
+
+function fetchTrackLabel(spotifyUrl: string): Promise<{ title: string; artist: string } | null> {
+  return fetchOEmbed('https://open.spotify.com/oembed', spotifyUrl);
 }
 
 let jsonpCounter = 0;
@@ -78,17 +86,26 @@ function jsonp<T>(url: string): Promise<T | null> {
 const cache = new Map<string, Promise<AutoBpmResult | null>>();
 
 export function lookupBpm(spotifyUrl: string): Promise<AutoBpmResult | null> {
-  let p = cache.get(spotifyUrl);
+  return lookupBpmWith(spotifyUrl, () => fetchTrackLabel(spotifyUrl));
+}
+
+/** Music v1 — the same oEmbed → Deezer pipeline for any source: `key` is
+ *  the cache key (a source id), `describe` resolves title + artist. */
+export function lookupBpmWith(
+  key: string,
+  describe: () => Promise<{ title: string; artist: string } | null>,
+): Promise<AutoBpmResult | null> {
+  let p = cache.get(key);
   if (!p) {
     p = (async (): Promise<AutoBpmResult | null> => {
-      const label = await fetchTrackLabel(spotifyUrl);
+      const label = await describe();
       if (!label) return null;
       const bpm = await deezerBpm(label.title, label.artist);
       if (bpm === null) return null;
       const q = `${label.title} ${label.artist}`.trim();
       return { bpm, label: q };
     })();
-    cache.set(spotifyUrl, p);
+    cache.set(key, p);
   }
   return p;
 }
@@ -122,7 +139,7 @@ async function deezerBpmForQuery(query: string): Promise<number | null> {
 
 /** Deezer BPM for a "title artist" query, with a simplified-title
  *  fallback so feat./remaster/edit suffixes don't sink the match. */
-async function deezerBpm(title: string, artist: string): Promise<number | null> {
+export async function deezerBpm(title: string, artist: string): Promise<number | null> {
   const full = `${title} ${artist}`.trim();
   const first = await deezerBpmForQuery(full);
   if (first !== null) return first;
@@ -140,18 +157,4 @@ export interface AnalyzedTrack {
   /** Detected BPM, or null when neither Deezer nor a sane match found one
    *  (the track still plays — it just needs a tap to set tempo). */
   bpm: number | null;
-}
-
-/**
- * SP-5 — pre-analyze one track for a saved playlist: resolve the title
- * via Spotify oEmbed, then the BPM via Deezer. Returns null only when
- * the URL doesn't resolve at all (so callers can drop dead links);
- * a resolved track with no BPM comes back as { title, bpm: null }.
- */
-export async function analyzeTrack(spotifyUrl: string): Promise<AnalyzedTrack | null> {
-  const label = await fetchTrackLabel(spotifyUrl);
-  if (!label) return null;
-  const title = label.artist ? `${label.title} — ${label.artist}` : label.title;
-  const bpm = await deezerBpm(label.title, label.artist);
-  return { title, bpm };
 }
