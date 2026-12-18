@@ -151,15 +151,21 @@ class SpotifySource implements MusicSource {
   }
 
   private onPlayback(d: SpotifyPlaybackData): void {
-    this.clock.update(d.position, d.isPaused);
-    this.onEvent?.({ type: 'progress', positionMs: d.position, paused: d.isPaused });
-    // 'end': paused at (or within half a second of) the end of the item.
-    // Spotify reports no explicit end; previews end at their 30s duration.
-    const atEnd = d.duration > 0 && d.position >= d.duration - 500;
-    if (d.isPaused && atEnd && !this.ended) {
+    // At the end of an item Spotify sends position === duration with
+    // isPaused FALSE and then goes quiet (measured on a 29.7 s preview).
+    // Passing that on as "playing" let the track clock run on forever and
+    // the board kept beating after the music stopped — so the end of the
+    // item counts as paused.
+    const atEnd = d.duration > 0 && d.position >= d.duration;
+    const paused = d.isPaused || atEnd;
+    this.clock.update(d.position, paused);
+    this.onEvent?.({ type: 'progress', positionMs: d.position, paused });
+    // 'end': stopped at (or within half a second of) the end of the item.
+    const nearEnd = d.duration > 0 && d.position >= d.duration - 500;
+    if (paused && nearEnd && !this.ended) {
       this.ended = true;
       this.onEvent?.({ type: 'end' });
-    } else if (!atEnd) {
+    } else if (!nearEnd) {
       this.ended = false;
     }
   }
