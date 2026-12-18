@@ -15,7 +15,9 @@ import { PREDICTION_LOCK_MOVE } from '../../integrations/twitch/predictions';
 import { loadEmoteMap, type EmoteMap } from '../../integrations/twitch/seventv';
 import { dockLayout, DOCK_WIDTH } from '../../ui/dockLayout';
 import { localData, LOCAL_KEYS } from '../../infra/localData';
-// The phone drawer: loaded with this chunk, so the first load stays as is.
+// The panel's styles load with this chunk, not with the first load;
+// TwitchDrawer.css (the phone drawer) after them, to override.
+import './TwitchPanel.css';
 import './TwitchDrawer.css';
 
 const CHANNEL_KEY = LOCAL_KEYS.twitchChannel;

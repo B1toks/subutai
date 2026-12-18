@@ -23,6 +23,8 @@ import {
 import { micEq, type MicStartResult } from '../../integrations/music/micEqualizer';
 import { dockLayout, DOCK_WIDTH } from '../../ui/dockLayout';
 import { localData, LOCAL_KEYS, musicTutorialKey } from '../../infra/localData';
+// The dock borrows the Twitch panel's header, close and status classes.
+import '../twitch/TwitchPanel.css';
 
 /* SP-2 — the Spotify dock, IFrame-API edition.
  *

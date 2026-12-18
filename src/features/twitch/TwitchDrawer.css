@@ -12,7 +12,7 @@
     right: 0;
     bottom: 0;
     left: auto;
-    width: min(340px, 88vw);
+    width: min(280px, 76vw);
     height: auto;
     border-right: none;
     border-radius: var(--radius-md) 0 0 var(--radius-md);
