@@ -140,6 +140,13 @@
   border-top: 1px solid var(--btn-border);
 }
 
+/* Music v1 — learn-the-beat row: the button keeps its label on one line,
+   the hint takes what is left. */
+.music-dock-learn .music-dock-beat-btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .music-dock-tap-btn {
   border: 2px solid var(--accent-primary);
   background: transparent;

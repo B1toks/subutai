@@ -26,7 +26,8 @@ const SOUND_TIMEOUT_MS = 3_000;
 const WIDGET_PARAMS: Record<string, string | boolean> = {
   auto_play: false,
   visual: false,
-  show_artwork: true,
+  // Off: in a ~360px dock the artwork squeezes the title to one letter.
+  show_artwork: false,
   show_comments: false,
   show_playcount: false,
   show_user: true,
