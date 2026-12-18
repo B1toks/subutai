@@ -11,8 +11,8 @@ covered by that license.
 | Component | License | Note |
 |---|---|---|
 | [essentia.js](https://mtg.github.io/essentia.js/) 0.1.x | AGPL-3.0 | Music Technology Group, Universitat Pompeu Fabra. This is the reason the whole app is AGPL-3.0: the combined work that is served to users has to be offered under the same license. |
-| TempoCNN model weights, `public/models/deeptemp-k16-3/` | CC BY-NC-SA 4.0 | From the Essentia project (MTG), converted to TensorFlow.js. **Non-commercial.** MTG also offers a proprietary license on request, which is required for any commercial use of these weights. Attribution: Music Technology Group, Universitat Pompeu Fabra. |
-| [TensorFlow.js](https://www.tensorflow.org/js) 4.x | Apache-2.0 | |
+| TempoCNN model weights, `public/models/deeptemp-k16-3/` | CC BY-NC-SA 4.0 | From the Essentia project (MTG), converted to TensorFlow.js. **Non-commercial.** MTG also offers a proprietary license on request, which is required for any commercial use of these weights. Attribution: Music Technology Group, Universitat Pompeu Fabra. Shipped only in a build made with `VITE_TEMPOCNN=1`; a default build leaves the weights out of `dist/`. |
+| [TensorFlow.js](https://www.tensorflow.org/js) 4.x | Apache-2.0 | Only in a build made with `VITE_TEMPOCNN=1`. |
 | [Firebase JS SDK](https://github.com/firebase/firebase-js-sdk) 12.x | Apache-2.0 | |
 | [React](https://react.dev/) and ReactDOM 19.x | MIT | |
 | [lucide-react](https://lucide.dev/) | ISC | |

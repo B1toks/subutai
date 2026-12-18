@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { defineConfig, type Plugin } from 'vite';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /* The app version from package.json, shown in Help and on the error
@@ -92,10 +94,58 @@ if (!/^\/(?!\/)(.*\/)?$/.test(base)) {
   throw new Error(`VITE_BASE must start and end with "/", got "${base}"`);
 }
 
-export default defineConfig({
-  plugins: [react(), cspPlugin()],
-  base,
-  define: {
-    __APP_VERSION__: JSON.stringify(version),
-  },
+/* R3 — TempoCNN (src/integrations/music/tempoCnnFlag.ts) is opt-in: its
+ * deeptemp weights are CC BY-NC-SA (non-commercial). Without
+ * VITE_TEMPOCNN=1 the net's code is compiled out (define → false) and this
+ * plugin deletes the weights Vite copied from public/ into the output, so
+ * a default dist/ contains neither TensorFlow.js nor models/deeptemp-*. */
+function dropTempoCnnModels(enabled: boolean): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'subutai-drop-tempocnn',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      if (enabled) return;
+      const models = path.join(outDir, 'models');
+      let entries: string[] = [];
+      try {
+        entries = readdirSync(models);
+      } catch {
+        return; // no models dir in this output
+      }
+      for (const name of entries) {
+        if (name.startsWith('deeptemp')) rmSync(path.join(models, name), { recursive: true, force: true });
+      }
+      if (readdirSync(models).length === 0) rmSync(models, { recursive: true, force: true });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
+  const tempoCnn = env.VITE_TEMPOCNN === '1';
+  return {
+    plugins: [react(), cspPlugin(), dropTempoCnnModels(tempoCnn)],
+    base,
+    // R3 — without the net, @tensorflow/tfjs resolves to an empty module:
+    // the essentia worker is a single IIFE, so a dead dynamic import of the
+    // library would still be inlined into it.
+    resolve: tempoCnn
+      ? undefined
+      : {
+          alias: [
+            {
+              find: /^@tensorflow\/tfjs$/,
+              replacement: fileURLToPath(new URL('./src/integrations/music/tfjsDisabled.ts', import.meta.url)),
+            },
+          ],
+        },
+    define: {
+      __APP_VERSION__: JSON.stringify(version),
+      __TEMPOCNN__: JSON.stringify(tempoCnn),
+    },
+  };
 });

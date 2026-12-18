@@ -23,6 +23,7 @@
 import Essentia from 'essentia.js/dist/essentia.js-core.es.js';
 import { EssentiaWASM } from 'essentia.js/dist/essentia-wasm.es.js';
 import type * as tfType from '@tensorflow/tfjs';
+import { TEMPOCNN_ENABLED } from './tempoCnnFlag';
 
 interface AnalyzeRequest {
   pcm: Float32Array;
@@ -55,6 +56,9 @@ let tcnnDead = false; // permanent for the session — no retry storms
 let tcnnError: string | null = null; // why it died — surfaced in replies
 
 async function loadTcnn(modelUrl: string) {
+  // R3 — compiled out unless VITE_TEMPOCNN=1: the bundler drops the
+  // tfjs chunk entirely when this branch is a constant throw.
+  if (!TEMPOCNN_ENABLED) throw new Error('TEMPOCNN_DISABLED');
   const tf = await import('@tensorflow/tfjs');
   // webgl works in workers via OffscreenCanvas on modern browsers; the
   // model is tiny (~300k params) so the cpu backend is a fine fallback.
@@ -165,7 +169,7 @@ self.onmessage = async (e: MessageEvent<AnalyzeRequest>) => {
     const ticks = Array.from(essentia.vectorToArray(res.ticks));
     (vec as { delete?: () => void }).delete?.();
     const tcnn =
-      e.data.pcm11k && e.data.modelUrl
+      TEMPOCNN_ENABLED && e.data.pcm11k && e.data.modelUrl
         ? await runTempoCnn(e.data.pcm11k, e.data.modelUrl)
         : null;
     self.postMessage({ ok: true, bpm: res.bpm, confidence: res.confidence, ticks, tcnn, tcnnError });

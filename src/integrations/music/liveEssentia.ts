@@ -17,9 +17,14 @@
  * disagreement with a confident net, the net wins outright. Phase still
  * comes from the DSP beat ticks (the net has no notion of phase) and the
  * PLL keeps gluing it between passes.
+ *
+ * R3 — the net is opt-in at build time (TEMPOCNN_ENABLED, VITE_TEMPOCNN=1):
+ * its weights are non-commercial. Off, no 11 kHz copy is made, no model URL
+ * is sent, and mergeTempo sees tcnn === null — the DSP tempo stands.
  */
 
 import { micEq } from './micEqualizer';
+import { TEMPOCNN_ENABLED } from './tempoCnnFlag';
 import type { TempoCnnResult } from './essentiaBpm.worker';
 
 export interface LiveBeatResult {
@@ -49,10 +54,12 @@ const WORKER_TIMEOUT_MS = 20_000;
 // few classes; harmonics cover the octave/triplet confusions both
 // detectors are prone to (each candidate must stay in the sane range).
 const TCNN_SR = 11025;
-const TCNN_MODEL_URL = new URL(
-  `${import.meta.env.BASE_URL}models/deeptemp-k16-3/model.json`,
-  typeof location !== 'undefined' ? location.href : 'http://localhost/',
-).href;
+const TCNN_MODEL_URL = TEMPOCNN_ENABLED
+  ? new URL(
+      `${import.meta.env.BASE_URL}models/deeptemp-k16-3/model.json`,
+      typeof location !== 'undefined' ? location.href : 'http://localhost/',
+    ).href
+  : null;
 const TCNN_MIN_PROB = 0.25; // consider the net's opinion at all
 const TCNN_OVERRIDE_PROB = 0.5; // let it overrule the DSP outright
 const TCNN_HARMONICS = [1 / 3, 1 / 2, 2 / 3, 1, 4 / 3, 3 / 2, 2, 3];
@@ -205,8 +212,9 @@ class LiveEssentiaTracker {
     try {
       let pcm = grab.pcm;
       let sr = grab.sampleRate;
-      // M.28 — TempoCNN eats the same window at its native 11025 Hz.
-      const pcm11k = await resample(grab.pcm, grab.sampleRate, TCNN_SR);
+      // M.28 — TempoCNN eats the same window at its native 11025 Hz
+      // (R3: only in a build that ships the net).
+      const pcm11k = TCNN_MODEL_URL ? await resample(grab.pcm, grab.sampleRate, TCNN_SR) : null;
       if (sr !== TARGET_SR) {
         pcm = await resample(pcm, sr, TARGET_SR);
         sr = TARGET_SR;
@@ -227,7 +235,11 @@ class LiveEssentiaTracker {
           clearTimeout(t);
           resolve(null);
         };
-        w.postMessage({ pcm, sampleRate: sr, pcm11k, modelUrl: TCNN_MODEL_URL });
+        w.postMessage(
+          pcm11k && TCNN_MODEL_URL
+            ? { pcm, sampleRate: sr, pcm11k, modelUrl: TCNN_MODEL_URL }
+            : { pcm, sampleRate: sr },
+        );
       });
       if (!res || !(res.bpm > 0) || !res.ticks.length) return;
       const { bpm, confidence } = mergeTempo(
