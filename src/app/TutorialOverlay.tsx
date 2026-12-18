@@ -108,7 +108,7 @@ const STEPS: TourStep[] = [
     icon: Disc3,
     title: 'Music that moves the board',
     body:
-      'The disc opens the music dock (beta). Load a Spotify or SoundCloud track, a ' +
+      'The disc opens the music dock (beta). Load a Spotify track or a ' +
       'local file, or capture tab audio: the app detects the BPM, locks a ' +
       'beat grid, and the board starts living in rhythm. Beat Mode even ' +
       'lands your moves on the beat. Every control explains itself the ' +
