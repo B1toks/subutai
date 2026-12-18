@@ -15,6 +15,7 @@
  * 4+ taps lock BPM from the mean interval and phase from the last tap.
  */
 import { localData, LOCAL_KEYS } from '../../infra/localData';
+import { beatIndexAt, isPositionJump, msToNextBeatAt } from './positionSync';
 
 export type BeatScore = 'perfect' | 'good' | 'off';
 export type BeatListener = (index: number) => void;
@@ -136,18 +137,37 @@ export class BeatEngine {
     this.reset();
   }
 
-  /** Feed from the Spotify IFrame API ('playback_update'). */
+  /** Feed from the player: any MusicSource's 'progress' event (Spotify
+   *  playback_update, SoundCloud PLAY_PROGRESS) or a local <audio>.
+   *  Music v1 — a report that jumps away from the extrapolated position
+   *  (seek, track change, stall) re-anchors the fired-beat index: before,
+   *  a seek back or the next track starting at 0 left the board silent
+   *  until the new position passed the old one. */
   feedPlayback(positionMs: number, isPaused: boolean) {
+    const known = this.trackPosAt > 0;
+    const expected = known ? this.trackNow() : positionMs;
     this.trackPos = positionMs;
     this.trackPosAt = performance.now();
     this.trackPaused = isPaused;
+    if (
+      this.base === 'track' &&
+      known &&
+      this.intervalMs > 0 &&
+      isPositionJump(expected, positionMs, this.intervalMs)
+    ) {
+      this.reanchor();
+    }
+  }
+
+  private trackNow(): number {
+    if (this.trackPaused) return this.trackPos;
+    return this.trackPos + (performance.now() - this.trackPosAt);
   }
 
   /** Current source-time in ms. */
   now(): number {
     if (this.base === 'wall') return performance.now();
-    if (this.trackPaused) return this.trackPos;
-    return this.trackPos + (performance.now() - this.trackPosAt);
+    return this.trackNow();
   }
 
   tap() {
@@ -213,12 +233,12 @@ export class BeatEngine {
    *  Re-anchoring makes the very next grid point fire normally. */
   private reanchor() {
     if (this.intervalMs <= 0) return;
-    this.lastFiredIdx = Math.floor((this.now() - this.anchorMs()) / this.intervalMs);
+    this.lastFiredIdx = beatIndexAt(this.now(), this.intervalMs, this.anchorMs());
   }
 
   start(): boolean {
     if (this.intervalMs <= 0) return false;
-    this.lastFiredIdx = Math.floor((this.now() - this.anchorMs()) / this.intervalMs);
+    this.lastFiredIdx = beatIndexAt(this.now(), this.intervalMs, this.anchorMs());
     this.running = true;
     this.tick();
     this.intervalId = setInterval(() => this.checkBeats(), 250);
@@ -260,10 +280,7 @@ export class BeatEngine {
    *  just-before-beat case where the wait is tiny. */
   msToNextBeat(): number {
     if (!this.running || this.intervalMs <= 0) return 0;
-    const t = this.now();
-    const offset =
-      (((t - this.anchorMs()) % this.intervalMs) + this.intervalMs) % this.intervalMs;
-    return Math.round(this.intervalMs - offset);
+    return Math.round(msToNextBeatAt(this.now(), this.intervalMs, this.anchorMs()));
   }
 
   /** Beat period in ms (0 when no grid). */
@@ -285,7 +302,7 @@ export class BeatEngine {
 
   private checkBeats() {
     if (!this.running) return;
-    const idx = Math.floor((this.now() - this.anchorMs()) / this.intervalMs);
+    const idx = beatIndexAt(this.now(), this.intervalMs, this.anchorMs());
     if (idx > this.lastFiredIdx) {
       // Catch up at most a couple of beats after a background-tab stall;
       // a long gap shouldn't machine-gun the visuals.
