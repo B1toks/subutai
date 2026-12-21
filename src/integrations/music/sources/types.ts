@@ -8,14 +8,26 @@
  * firstBeatMs + k·(60000 / bpm) on the PLAYER's clock (see positionSync).
  *
  * Ids are globally unique and carry the source: "spotify:track:<id>",
- * "soundcloud:<user>/<track>". They key the BPM memory, the learned-track
- * cache and saved playlists.
+ * "soundcloud:<user>/<track>", "audius:<handle>/<slug>". They key the BPM
+ * memory, the learned-track cache and saved playlists.
  *
- * Next: Audius (api.audius.co streams carry CORS headers, so an <audio>
- * element can feed the analyser directly — no embed, no tab capture).
+ * Two capabilities are optional, because only an open stream allows them
+ * (Audius: api.audius.co streams carry CORS headers, Spotify and
+ * SoundCloud keep the audio inside their iframes):
+ *   catalogBpm  — the source's own tempo for a track, tried before Deezer;
+ *   learnOffline — the exact beat from the stream itself, no tab capture.
  */
 
-export type SourceKind = 'spotify' | 'soundcloud';
+export type SourceKind = 'spotify' | 'soundcloud' | 'audius';
+
+/** Beat grid on the PLAYER's clock (same shape a learning pass yields). */
+export interface BeatGrid {
+  bpm: number;
+  /** First beat, ms, in [0, 60000/bpm). */
+  firstBeatMs: number;
+  /** 0..1. */
+  confidence: number;
+}
 
 export interface TrackMeta {
   title: string;
@@ -69,6 +81,12 @@ export interface MusicSource {
   currentTrackId(): string | null;
   /** Title + artist of what is playing, from the player when it knows. */
   nowPlaying(): Promise<TrackMeta | null>;
+
+  /** The source's own BPM for a track id, null when it has none. */
+  catalogBpm?(id: string): Promise<number | null>;
+  /** Analyse the track's audio straight from the stream (no capture, no
+   *  consent dialog) into an exact grid; null when it is not confident. */
+  learnOffline?(trackId: string): Promise<BeatGrid | null>;
 }
 
 /** Position clock shared by the adapters: last reported position plus the

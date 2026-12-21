@@ -24,6 +24,7 @@ program, and they keep their own terms.
 ## Services the app talks to
 
 Firebase (anonymous sign-in and Firestore), Spotify (embedded player and oEmbed),
-SoundCloud (embedded widget player and oEmbed),
+SoundCloud (embedded widget player and oEmbed), Audius (public API: track data
+and the audio stream, played and beat-analysed in the page),
 Deezer (tempo lookup), Twitch chat (read-only IRC), 7TV (emote images), Google
 Fonts and Vercel Web Analytics (cookie-less page-view counts). They are used under their own terms and are not redistributed here.

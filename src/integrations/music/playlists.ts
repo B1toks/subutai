@@ -13,7 +13,7 @@
 import { localData, LOCAL_KEYS } from '../../infra/localData';
 
 export interface PlaylistTrack {
-  /** Original track URL the user pasted (Spotify or SoundCloud). */
+  /** Original track URL the user pasted (Spotify, SoundCloud or Audius). */
   url: string;
   /** Source id: spotify:track:<id>, soundcloud:<user>/<track>, … */
   uri: string;
@@ -32,9 +32,9 @@ export interface SavedPlaylist {
 
 const KEY = LOCAL_KEYS.playlists;
 
-/** Ids the sources produce (sources/spotify.ts, sources/soundcloud.ts). */
+/** Ids the sources produce (sources/spotify.ts, soundcloud.ts, audius.ts). */
 const SOURCE_ID_RE =
-  /^(?:spotify:(?:track|playlist|album):[a-zA-Z0-9]+|soundcloud:(?:@on\/[A-Za-z0-9_-]+|@api\/tracks\/\d+|[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){1,3}))$/;
+  /^(?:spotify:(?:track|playlist|album):[a-zA-Z0-9]+|soundcloud:(?:@on\/[A-Za-z0-9_-]+|@api\/tracks\/\d+|[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){1,3})|audius:[a-z0-9_.]+\/(?:(?:playlist|album)\/)?[A-Za-z0-9_-]+)$/;
 
 /** Defensive shape check: localStorage is user-editable and a malformed
  *  entry used to crash the dock at render time. Anything that doesn't look

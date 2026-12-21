@@ -34,7 +34,8 @@ import { localData, LOCAL_KEYS, musicTutorialKey } from '../../infra/localData';
 // The dock borrows the Twitch panel's header, close and status classes.
 import '../twitch/TwitchPanel.css';
 
-/* Music v1 — the dock plays any MusicSource (sources/: Spotify, SoundCloud);
+/* Music v1 — the dock plays any MusicSource (sources/: Spotify, SoundCloud,
+ * Audius);
  * a pasted link picks its source. What follows is the SP-2 design, which
  * every source now shares through the same position events.
  *
@@ -217,10 +218,22 @@ export function MusicDock({ onClose }: MusicDockProps) {
   // applies to (a set's current track), its entry, and a running pass.
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [learned, setLearned] = useState<LearnedTrack | null>(null);
-  const [learning, setLearning] = useState<{ observations: number } | null>(null);
+  // offline: the source analyses its own stream (Audius), no capture.
+  const [learning, setLearning] = useState<{ observations: number; offline?: boolean } | null>(null);
+  // The last track whose stream analysis found no steady beat (retrying
+  // would give the same answer, so the dock says so instead).
+  const [offlineMiss, setOfflineMiss] = useState<string | null>(null);
   const learnRef = useRef<{ session: LearnSession; startedCapture: boolean } | null>(null);
   const learnedAppliedRef = useRef<string | null>(null);
   const prefetchingRef = useRef(new Set<string>());
+  // Tracks whose automatic offline analysis already ran this session (one
+  // try each; the Learn button retries on demand).
+  const offlineTriedRef = useRef(new Set<string>());
+  // The track an offline analysis is running for (its "Analysing…" line),
+  // and the track whose catalogue BPM is armed (armed once, so a pause /
+  // resume does not wipe a tapped phase).
+  const offlineActiveRef = useRef<string | null>(null);
+  const armedTrackRef = useRef<string | null>(null);
   // R4 — key of the coach-mark currently shown (first press of a control).
   const [coach, setCoach] = useState<string | null>(null);
   const coachOnce = useCallback((key: string) => {
@@ -265,6 +278,8 @@ export function MusicDock({ onClose }: MusicDockProps) {
     const key = source.isCollection(id) ? null : id;
     const learnedEntry = getLearned(key);
     if (learnRef.current && learnRef.current.session.trackId !== key) cancelLearn();
+    dropOfflineLearning(key);
+    armedTrackRef.current = null;
     setTrackKey(key);
     setLearned(learnedEntry);
     learnedAppliedRef.current = null;
@@ -349,6 +364,9 @@ export function MusicDock({ onClose }: MusicDockProps) {
     }
     if (result === 'ready' && (wasMounted || loadedUrlRef.current === url)) {
       setPlayerState('ready');
+      // A source that can read its own stream learns the exact grid now
+      // (inside a playlist: of its first track).
+      if (source.learnOffline && loadedUrlRef.current === url) syncLearnedToPlayer(source);
       if (opts?.autoplay) source.play();
     }
   }
@@ -427,19 +445,78 @@ export function MusicDock({ onClose }: MusicDockProps) {
     if (source !== sourceRef.current) return;
     const tid = source.currentTrackId();
     if (!tid || tid === learnedAppliedRef.current) return;
+    dropOfflineLearning(tid);
     setTrackKey(tid);
     const entry = getLearned(tid);
     setLearned(entry);
     const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
     if (liveNow) return;
-    if (entry) applyLearned(source, entry, tid);
-    else if (learnedAppliedRef.current) {
+    if (entry) {
+      applyLearned(source, entry, tid);
+      return;
+    }
+    if (learnedAppliedRef.current) {
       learnedAppliedRef.current = null;
       beatEngine.reset();
       setBpm(0);
       setSyncRunning(false);
       setAutoBpm('none');
     }
+    if (!source.learnOffline) return;
+    void armCatalogBpm(source, tid);
+    if (!offlineTriedRef.current.has(tid)) void learnOffline(source, tid);
+  }
+
+  /** The "Analysing…" line belongs to one track; moving on drops it (the
+   *  analysis still finishes and saves its result). */
+  function dropOfflineLearning(nextTrack: string | null) {
+    if (offlineActiveRef.current && offlineActiveRef.current !== nextTrack) {
+      offlineActiveRef.current = null;
+      setLearning(null);
+    }
+  }
+
+  /** Music v1 — the source's own BPM (Audius catalogue) for a track that
+   *  has no learned grid yet: in tempo at once, phase from tap or the
+   *  analysis below. */
+  async function armCatalogBpm(source: MusicSource, tid: string) {
+    if (armedTrackRef.current === tid) return;
+    armedTrackRef.current = tid;
+    const hit = await lookupBpmForId(tid);
+    const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
+    if (!hit || liveNow || source !== sourceRef.current || source.currentTrackId() !== tid) return;
+    if (learnedAppliedRef.current === tid) return; // the exact grid won the race
+    beatEngine.setBase('track');
+    const pos = source.positionMs();
+    if (pos !== null) beatEngine.feedPlayback(pos, source.isPaused());
+    beatEngine.setGrid(hit.bpm, 0);
+    setBpm(hit.bpm);
+    setAutoBpm('found');
+  }
+
+  /** Music v1 — a source that reads its own stream (Audius) learns the
+   *  exact grid from the audio itself: no capture, no picker. */
+  async function learnOffline(source: MusicSource, tid: string) {
+    if (!source.learnOffline) return;
+    offlineTriedRef.current.add(tid);
+    offlineActiveRef.current = tid;
+    setLearning({ observations: 0, offline: true });
+    const grid = await source.learnOffline(tid).catch(() => null);
+    const entry: LearnedTrack | null = grid ? { ...grid, learnedAt: Date.now() } : null;
+    if (entry) saveLearned(tid, entry);
+    if (offlineActiveRef.current === tid) {
+      offlineActiveRef.current = null;
+      setLearning(null);
+    }
+    if (!entry) {
+      setOfflineMiss(tid);
+      return;
+    }
+    if (source !== sourceRef.current || source.currentTrackId() !== tid) return;
+    setLearned(entry);
+    setTrackKey(tid);
+    const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
+    if (!liveNow) applyLearned(source, entry, tid);
   }
 
   // ── Music v1: learn the exact beat of a streamed track ──
@@ -451,6 +528,11 @@ export function MusicDock({ onClose }: MusicDockProps) {
     const source = sourceRef.current;
     const tid = source?.currentTrackId() ?? null;
     if (!source || !tid) return;
+    if (source.learnOffline) {
+      // No capture: the stream itself is analysed (retry of the auto pass).
+      await learnOffline(source, tid);
+      return;
+    }
     coachOnce('learn');
     const startedCapture = micEq.getSource() !== 'display';
     if (startedCapture) {
@@ -1132,7 +1214,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
         <input
           type="text"
           className="music-dock-input"
-          placeholder="Spotify or SoundCloud link"
+          placeholder="Spotify, SoundCloud or Audius link"
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           onKeyDown={(e) => {
@@ -1225,9 +1307,17 @@ export function MusicDock({ onClose }: MusicDockProps) {
 
       {/* Music v1 — learn the exact beat of this track once (tab capture,
           with consent), then sync from the first beat with no capture. */}
-      {loadedUrl && trackKey && (canCaptureTab || learned) && (
+      {loadedUrl && trackKey && (canCaptureTab || learned || learning || loadedHit?.source.learnOffline) && (
         <div className="music-dock-beat music-dock-learn">
-          {learning ? (
+          {learning?.offline ? (
+            <span className="music-dock-hint" role="status">
+              Analysing the beat of this track…
+            </span>
+          ) : !learned && offlineMiss === trackKey && loadedHit?.source.learnOffline ? (
+            <span className="music-dock-hint" role="status">
+              No steady beat found in the stream. Tap once to align.
+            </span>
+          ) : learning ? (
             <>
               <span className="music-dock-hint" role="status">
                 Learning the beat… {learning.observations}/{LEARN_AGREEMENT} steady passes, keep the track playing
@@ -1261,7 +1351,11 @@ export function MusicDock({ onClose }: MusicDockProps) {
               >
                 <Icon icon={Ear} size="sm" aria-hidden /> Learn beat
               </button>
-              <span className="music-dock-hint">captures this tab’s audio once, saved in this browser</span>
+              <span className="music-dock-hint">
+                {loadedHit?.source.learnOffline
+                  ? 'analyses the stream once, saved in this browser'
+                  : 'captures this tab’s audio once, saved in this browser'}
+              </span>
             </>
           )}
         </div>
@@ -1603,7 +1697,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
                 />
                 <textarea
                   className="music-dock-pl-textarea"
-                  placeholder="Paste Spotify or SoundCloud track links, one per line"
+                  placeholder="Paste Spotify, SoundCloud or Audius track links, one per line"
                   value={builderText}
                   onChange={(e) => setBuilderText(e.target.value)}
                   rows={3}

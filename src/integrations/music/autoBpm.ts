@@ -94,13 +94,15 @@ export function lookupBpm(spotifyUrl: string): Promise<AutoBpmResult | null> {
 export function lookupBpmWith(
   key: string,
   describe: () => Promise<{ title: string; artist: string } | null>,
+  /** The source's own tempo (Audius catalogue), tried before Deezer. */
+  own?: () => Promise<number | null>,
 ): Promise<AutoBpmResult | null> {
   let p = cache.get(key);
   if (!p) {
     p = (async (): Promise<AutoBpmResult | null> => {
       const label = await describe();
       if (!label) return null;
-      const bpm = await deezerBpm(label.title, label.artist);
+      const bpm = (own ? await own().catch(() => null) : null) ?? (await deezerBpm(label.title, label.artist));
       if (bpm === null) return null;
       const q = `${label.title} ${label.artist}`.trim();
       return { bpm, label: q };

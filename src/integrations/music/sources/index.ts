@@ -1,16 +1,17 @@
 /**
  * Music v1 — the source registry. A pasted link picks its own source:
  * resolveUrl() asks every adapter in turn, the first that recognises the
- * link wins. Adding Audius = one adapter + one line here.
+ * link wins. A new source = one adapter + one line here.
  */
 import { deezerBpm, lookupBpmWith, type AnalyzedTrack, type AutoBpmResult } from '../autoBpm';
+import { audiusSource } from './audius';
 import { soundCloudSource } from './soundcloud';
 import { spotifySource } from './spotify';
 import type { MusicSource, SourceKind } from './types';
 
 export type { MusicSource, SourceKind, PlayerEvent, TrackMeta } from './types';
 
-export const SOURCES: readonly MusicSource[] = [spotifySource, soundCloudSource];
+export const SOURCES: readonly MusicSource[] = [spotifySource, soundCloudSource, audiusSource];
 
 export interface ResolvedUrl {
   source: MusicSource;
@@ -34,11 +35,13 @@ export function sourceOfId(id: string): MusicSource | null {
   return SOURCES.find((s) => s.kind === kind) ?? null;
 }
 
-/** oEmbed → Deezer BPM for any source's id (cached per id). */
+/** BPM for any source's id (cached per id): the source's own catalogue
+ *  tempo when it has one (Audius), else oEmbed → Deezer. */
 export function lookupBpmForId(id: string): Promise<AutoBpmResult | null> {
   const source = sourceOfId(id);
   if (!source) return Promise.resolve(null);
-  return lookupBpmWith(id, () => source.describe(id));
+  const own = source.catalogBpm?.bind(source);
+  return lookupBpmWith(id, () => source.describe(id), own ? () => own(id) : undefined);
 }
 
 /**
@@ -53,6 +56,6 @@ export async function analyzeUrl(url: string): Promise<(AnalyzedTrack & { id: st
   const meta = await hit.source.describe(hit.id);
   if (!meta) return null;
   const title = meta.artist ? `${meta.title} — ${meta.artist}` : meta.title;
-  const bpm = await deezerBpm(meta.title, meta.artist);
+  const bpm = (await hit.source.catalogBpm?.(hit.id)) ?? (await deezerBpm(meta.title, meta.artist));
   return { id: hit.id, title, bpm };
 }
