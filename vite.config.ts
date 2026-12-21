@@ -44,6 +44,13 @@ const { version } = JSON.parse(
  *            *.googleapis.com. Paths, not the whole google.com.
  *   img      7TV emote CDN; blob:/data: for generated canvases.
  *   media    blob: for the local-file music mode.
+ *   Audius   (media + connect) the <audio> player and the beat analysis
+ *            read the stream (media: /v1/tracks/ only; connect: /v1/ for
+ *            resolve and playlists too), which redirects api.audius.co →
+ *            creatornode.audius.co/tracks/ → one R2 bucket host (measured
+ *            2026-12-21; a redirect is matched on host only). If Audius
+ *            moves its storage, playback fails with an error line in the
+ *            player — the hosts here are the place to update.
  * Inline <style> attributes are used throughout React, hence
  * style-src 'unsafe-inline' (style-only, scripts stay strict).
  */
@@ -62,11 +69,11 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://cdn.7tv.app",
-  "media-src 'self' blob:",
+  "media-src 'self' blob: https://api.audius.co/v1/tracks/ https://creatornode.audius.co/tracks/ https://validator.eeba4a6ca56a0d87af802270217c2a51.r2.cloudflarestorage.com",
   "worker-src 'self' blob:",
   "child-src 'self' blob: https://open.spotify.com",
   "frame-src https://open.spotify.com https://w.soundcloud.com/player/ https://subutai-chess.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
-  "connect-src 'self' https://*.googleapis.com https://open.spotify.com https://*.spotifycdn.com https://soundcloud.com/oembed https://api.deezer.com https://7tv.io https://api.ivr.fi wss://irc-ws.chat.twitch.tv https://fonts.googleapis.com https://fonts.gstatic.com https://www.google.com/recaptcha/",
+  "connect-src 'self' https://*.googleapis.com https://open.spotify.com https://*.spotifycdn.com https://soundcloud.com/oembed https://api.audius.co/v1/ https://creatornode.audius.co/tracks/ https://validator.eeba4a6ca56a0d87af802270217c2a51.r2.cloudflarestorage.com https://api.deezer.com https://7tv.io https://api.ivr.fi wss://irc-ws.chat.twitch.tv https://fonts.googleapis.com https://fonts.gstatic.com https://www.google.com/recaptcha/",
   'upgrade-insecure-requests',
 ].join('; ');
 
