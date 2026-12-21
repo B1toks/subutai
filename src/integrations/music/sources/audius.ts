@@ -137,7 +137,9 @@ async function getData<T>(url: string): Promise<T | null> {
 
 /** Track id ("audius:<handle>/<slug>") for an API track object. */
 export function audiusTrackKey(t: AudiusTrack): string | null {
-  return t.permalink ? parseAudiusUrl(`${SITE}${t.permalink}`) : null;
+  return typeof t.permalink === 'string' && t.permalink.startsWith('/')
+    ? parseAudiusUrl(`${SITE}${t.permalink}`)
+    : null;
 }
 
 /** The catalogue tempo when Audius has one in range (one decimal). */
@@ -150,8 +152,9 @@ export function audiusBpm(t: AudiusTrack | null | undefined): number | null {
 /** Title + artist. Audius titles are often "Artist - Title" uploads by
  *  the artist themself: the repeated name is dropped from the title. */
 export function audiusMeta(t: AudiusTrack): TrackMeta {
-  const artist = (t.user?.name ?? '').trim();
-  let title = (t.title ?? '').trim();
+  // API JSON is untrusted: anything but a string counts as missing.
+  const artist = typeof t.user?.name === 'string' ? t.user.name.trim() : '';
+  let title = typeof t.title === 'string' ? t.title.trim() : '';
   const m = title.match(/^(.+?)\s+[-–—]\s+(.+)$/u);
   if (m && artist && m[1].trim().toLowerCase() === artist.toLowerCase()) title = m[2].trim();
   return { title, artist };
@@ -193,7 +196,8 @@ function resolveList(id: string): Promise<{ list: AudiusPlaylist; tracks: Audius
       );
       const list = Array.isArray(data) ? data[0] : data;
       if (!list || typeof list.id !== 'string') return null;
-      const tracks = (await getData<AudiusTrack[]>(`${API}/playlists/${encodeURIComponent(list.id)}/tracks`)) ?? [];
+      const raw = await getData<unknown>(`${API}/playlists/${encodeURIComponent(list.id)}/tracks`);
+      const tracks = Array.isArray(raw) ? (raw as AudiusTrack[]) : [];
       const ok = tracks.filter((t) => t && typeof t.id === 'string' && playable(t));
       // Each track of the list is known now: catalogBpm / learnOffline of
       // a track inside the list need no second resolve.
@@ -202,7 +206,7 @@ function resolveList(id: string): Promise<{ list: AudiusPlaylist; tracks: Audius
         if (key && !trackCache.has(key)) trackCache.set(key, Promise.resolve(t));
       }
       return { list, tracks: ok };
-    })();
+    })().catch(() => null);
     listCache.set(id, p);
     void p.then((r) => {
       if (!r) listCache.delete(id);
@@ -271,7 +275,9 @@ class AudiusSource implements MusicSource {
   async describe(id: string): Promise<TrackMeta | null> {
     if (isCollectionId(id)) {
       const r = await resolveList(id);
-      return r ? { title: r.list.playlist_name ?? '', artist: r.list.user?.name ?? '' } : null;
+      if (!r) return null;
+      const { playlist_name: title, user } = r.list;
+      return { title: typeof title === 'string' ? title : '', artist: typeof user?.name === 'string' ? user.name : '' };
     }
     const t = await resolveTrack(id);
     return t ? audiusMeta(t) : null;
@@ -461,7 +467,8 @@ class AudiusSource implements MusicSource {
     const meta = audiusMeta(t);
     if (this.titleLink) {
       this.titleLink.textContent = `${meta.title || 'Untitled'}${meta.artist ? ` — ${meta.artist}` : ''} · Audius`;
-      this.titleLink.href = t.permalink ? `${SITE}${t.permalink}` : audiusPageUrl(this.currentId ?? '');
+      // Through the parser, so a crafted permalink cannot point off Audius.
+      this.titleLink.href = audiusPageUrl(audiusTrackKey(t) ?? this.currentId ?? '');
     }
     const many = this.queue.length > 1;
     for (const el of [this.prevBtn, this.nextBtn, this.counter]) if (el) el.style.display = many ? '' : 'none';

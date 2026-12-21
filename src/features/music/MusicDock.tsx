@@ -269,7 +269,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
    *  - otherwise: use the saved-per-URL BPM, else the keyless oEmbed →
    *    Deezer auto-detect (a tap later just fixes the phase).
    */
-  async function loadTrack(url: string, knownBpm?: number | null, opts?: { autoplay?: boolean }) {
+  async function loadTrack(url: string, knownBpm?: number | null, opts?: { autoplay?: boolean; restore?: boolean }) {
     const hit = resolveUrl(url);
     if (!hit || !embedHostRef.current) return;
     const { source, id } = hit;
@@ -366,7 +366,8 @@ export function MusicDock({ onClose }: MusicDockProps) {
       setPlayerState('ready');
       // A source that can read its own stream learns the exact grid now
       // (inside a playlist: of its first track).
-      if (source.learnOffline && loadedUrlRef.current === url) syncLearnedToPlayer(source);
+      // Not for a link merely restored on open: its analysis waits for play.
+      if (source.learnOffline && !opts?.restore && loadedUrlRef.current === url) syncLearnedToPlayer(source);
       if (opts?.autoplay) source.play();
     }
   }
@@ -605,7 +606,8 @@ export function MusicDock({ onClose }: MusicDockProps) {
 
   // Restore the persisted link on first open.
   useEffect(() => {
-    if (urlInput && resolveUrl(urlInput)) void loadUrl();
+    // Restored, not picked: no stream analysis until the user plays it.
+    if (urlInput && resolveUrl(urlInput)) void loadTrack(urlInput, undefined, { restore: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

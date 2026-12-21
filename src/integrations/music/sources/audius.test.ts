@@ -54,6 +54,10 @@ describe('Audius track fields', () => {
       'audius:ferbronckers/fer-bronckers-doomsday',
     );
     expect(audiusTrackKey({ id: 'x' })).toBeNull();
+    // A crafted permalink cannot leave audius.co.
+    expect(audiusTrackKey({ id: 'x', permalink: '@evil.example/x' })).toBeNull();
+    expect(audiusTrackKey({ id: 'x', permalink: '.evil.example/x' })).toBeNull();
+    expect(audiusTrackKey({ id: 'x', permalink: '//evil.example/a/b' })).toBeNull();
   });
 
   it('keeps a catalogue BPM only in range, one decimal', () => {
@@ -76,6 +80,8 @@ describe('Audius track fields', () => {
     });
     // Another artist in front stays: it is a credit, not a repeat.
     expect(audiusMeta({ id: 'a', title: 'Guest - Song', user: { name: 'Label' } }).title).toBe('Guest - Song');
+    // Untrusted JSON: a non-string field is treated as missing, not a crash.
+    expect(audiusMeta({ id: 'a', title: 42, user: { name: {} } } as never)).toEqual({ title: '', artist: '' });
   });
 });
 
