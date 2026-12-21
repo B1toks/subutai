@@ -76,3 +76,71 @@ export function trackPhaseFromWallBeat(
 ): number {
   return normalizePhase(positionMs + (beatWallMs - positionWallMs), intervalMs);
 }
+
+/**
+ * Fit beat times (ms on the track clock) to a grid of a KNOWN interval:
+ * the circular-mean phase and how tightly the times sit on it (1 = every
+ * time on the grid, ~0 = spread evenly: the times follow another tempo).
+ * Used when a source's catalogue tempo is trusted over the tracker's own
+ * BPM figure and only the phase is taken from the audio.
+ */
+export function phaseFit(timesMs: readonly number[], intervalMs: number): { phaseMs: number; strength: number } {
+  if (!timesMs.length || intervalMs <= 0) return { phaseMs: 0, strength: 0 };
+  let sx = 0;
+  let sy = 0;
+  for (const t of timesMs) {
+    const a = (2 * Math.PI * normalizePhase(t, intervalMs)) / intervalMs;
+    sx += Math.cos(a);
+    sy += Math.sin(a);
+  }
+  let angle = Math.atan2(sy, sx);
+  if (angle < 0) angle += 2 * Math.PI;
+  return {
+    phaseMs: normalizePhase((angle / (2 * Math.PI)) * intervalMs, intervalMs),
+    strength: Math.hypot(sx, sy) / timesMs.length,
+  };
+}
+
+/**
+ * Least-squares beat grid from beat times near a known tempo. A tracker's
+ * BPM figure is coarse (essentia reports 178.2 for a track whose ticks sit
+ * on a 180 grid; a catalogue rounds 142.8 to 143, which drifts ~0.3 s over
+ * a track), the ticks themselves are not: every time within 15 % of an
+ * interval from the grid becomes beat k, and t = firstBeat + k·interval is
+ * fitted to those (three passes, each on the previous fit, so a slightly
+ * wrong start tempo still collects the ticks at both ends). Null when too
+ * few ticks agree or the fit leaves ±3 % of the start tempo.
+ */
+export function refineGrid(
+  timesMs: readonly number[],
+  approxIntervalMs: number,
+): { intervalMs: number; firstBeatMs: number; inlierRatio: number } | null {
+  if (timesMs.length < 8 || !(approxIntervalMs > 0)) return null;
+  let iv = approxIntervalMs;
+  let phase = phaseFit(timesMs, iv).phaseMs;
+  let inliers = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    let n = 0;
+    let sk = 0;
+    let st = 0;
+    let skk = 0;
+    let skt = 0;
+    for (const t of timesMs) {
+      const k = Math.round((t - phase) / iv);
+      if (Math.abs(t - (phase + k * iv)) > 0.15 * iv) continue;
+      n++;
+      sk += k;
+      st += t;
+      skk += k * k;
+      skt += k * t;
+    }
+    const den = n * skk - sk * sk;
+    if (n < 8 || den <= 0) return null;
+    const slope = (n * skt - sk * st) / den;
+    if (!(slope > approxIntervalMs * 0.97 && slope < approxIntervalMs * 1.03)) return null;
+    phase = (st - slope * sk) / n;
+    iv = slope;
+    inliers = n;
+  }
+  return { intervalMs: iv, firstBeatMs: normalizePhase(phase, iv), inlierRatio: inliers / timesMs.length };
+}

@@ -45,7 +45,13 @@ function phaseFromTicks(ticksAbsMs: number[], bpm: number): number {
   return (phase / (2 * Math.PI)) * period;
 }
 
-export async function analyzeWithEssentia(buffer: AudioBuffer): Promise<FileBpmResult | null> {
+/** The tracker's beat positions too, ms from the buffer start: a caller
+ *  that trusts another tempo figure fits its phase to these. */
+export interface EssentiaResult extends FileBpmResult {
+  ticksMs: number[];
+}
+
+export async function analyzeWithEssentia(buffer: AudioBuffer): Promise<EssentiaResult | null> {
   const { pcm, startSec } = await toMono44k(buffer);
   const worker = new Worker(new URL('./essentiaBpm.worker.ts', import.meta.url), {
     type: 'module',
@@ -75,6 +81,7 @@ export async function analyzeWithEssentia(buffer: AudioBuffer): Promise<FileBpmR
       bpm: Math.round(result.bpm * 10) / 10,
       offsetMs,
       confidence: Math.min(1, result.confidence / 5.32),
+      ticksMs: ticksAbsMs,
     };
   } finally {
     worker.terminate();

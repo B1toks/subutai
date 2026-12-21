@@ -6,6 +6,8 @@ import {
   isPositionJump,
   msToNextBeatAt,
   normalizePhase,
+  phaseFit,
+  refineGrid,
   trackPhaseFromWallBeat,
 } from './positionSync';
 import { BeatEngine } from './beatEngine';
@@ -145,5 +147,55 @@ describe('BeatEngine on the track clock', () => {
     vi.advanceTimersByTime(5_000);
     expect(beats.length).toBe(n);
     e.stop();
+  });
+});
+
+describe('phaseFit / refineGrid', () => {
+  const ticks = (bpm: number, firstMs: number, fromMs: number, toMs: number, jitter = 0) => {
+    const iv = 60000 / bpm;
+    const out: number[] = [];
+    let s = 7;
+    for (let t = firstMs; t < toMs; t += iv) {
+      s = (s * 16807) % 2147483647;
+      if (t >= fromMs) out.push(t + ((s / 2147483647) * 2 - 1) * jitter);
+    }
+    return out;
+  };
+
+  it('finds the phase of times on a known grid, strength near 1', () => {
+    const f = phaseFit(ticks(120, 130, 0, 30000), 500);
+    expect(f.phaseMs).toBeCloseTo(130, 6);
+    expect(f.strength).toBeCloseTo(1, 6);
+  });
+
+  it('gives low strength to times that follow another tempo', () => {
+    expect(phaseFit(ticks(163.8, 50, 30000, 90000), 60000 / 180).strength).toBeLessThan(0.2);
+  });
+
+  it('recovers the exact tempo and first beat from a rounded catalogue tempo', () => {
+    // True 142.83 BPM, first beat 85 ms; ticks from 34 s to 94 s with ±8 ms jitter.
+    const g = refineGrid(ticks(142.83, 85, 34000, 94000, 8), 60000 / 143);
+    expect(g).not.toBeNull();
+    expect(60000 / g!.intervalMs).toBeCloseTo(142.83, 1);
+    expect(Math.abs(g!.firstBeatMs - 85)).toBeLessThan(15);
+    expect(g!.inlierRatio).toBeGreaterThan(0.95);
+  });
+
+  it('keeps the catalogue tempo when the tracker figure is coarse but its ticks are on it', () => {
+    const g = refineGrid(ticks(180, 1, 34000, 94000, 5), 60000 / 180);
+    expect(60000 / g!.intervalMs).toBeCloseTo(180, 1);
+  });
+
+  it('rejects ticks of another tempo (no guessing)', () => {
+    const g = refineGrid(ticks(163.8, 50, 34000, 94000), 60000 / 180);
+    expect(g === null || g.inlierRatio < 0.6).toBe(true);
+  });
+
+  it('tolerates extra off-beat ticks but reports them', () => {
+    const on = ticks(128, 200, 0, 60000);
+    const off = on.filter((_, i) => i % 4 === 0).map((t) => t + 60000 / 128 / 2);
+    const g = refineGrid([...on, ...off].sort((a, b) => a - b), 60000 / 128);
+    expect(60000 / g!.intervalMs).toBeCloseTo(128, 2);
+    expect(g!.inlierRatio).toBeCloseTo(on.length / (on.length + off.length), 2);
   });
 });
