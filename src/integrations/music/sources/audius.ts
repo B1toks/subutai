@@ -243,6 +243,12 @@ async function readUpTo(res: Response, limit: number): Promise<ArrayBuffer> {
 
 const btnStyle = { flex: 'none' } as const;
 
+/** 75.4 → "1:15". */
+function clock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 class AudiusSource implements MusicSource {
   readonly kind = 'audius' as const;
   readonly label = 'Audius';
@@ -253,6 +259,9 @@ class AudiusSource implements MusicSource {
   private prevBtn: HTMLButtonElement | null = null;
   private nextBtn: HTMLButtonElement | null = null;
   private status: HTMLDivElement | null = null;
+  private playBtn: HTMLButtonElement | null = null;
+  private seek: HTMLInputElement | null = null;
+  private timeEl: HTMLSpanElement | null = null;
   private onEvent: ((e: PlayerEvent) => void) | null = null;
   private currentId: string | null = null;
   private queue: AudiusTrack[] = [];
@@ -369,7 +378,9 @@ class AudiusSource implements MusicSource {
   }
 
   /** The player: a title line (link back to Audius, required credit for
-   *  the artist), prev / next inside a playlist, and the native controls.
+   *  the artist), prev / next inside a playlist, and a play / seek row in
+   *  the app's own colours (the native controls are grey in every theme
+   *  and read "0:00 / 0:00" until the first play).
    *  Inline styles: MusicDock.css is part of the first load. */
   private build(host: HTMLElement): void {
     host.innerHTML = '';
@@ -391,11 +402,42 @@ class AudiusSource implements MusicSource {
     row.append(link, prev, counter, next);
 
     const audio = document.createElement('audio');
-    audio.controls = true;
     audio.preload = 'none';
-    audio.style.cssText = 'width:100%;height:40px;display:block;';
-    audio.addEventListener('timeupdate', () => this.emitProgress());
+    audio.style.display = 'none';
+    audio.addEventListener('timeupdate', () => {
+      this.paint();
+      this.emitProgress();
+    });
     audio.addEventListener('seeked', () => this.emitProgress());
+    for (const ev of ['loadedmetadata', 'durationchange', 'play', 'pause', 'ended']) {
+      audio.addEventListener(ev, () => this.paint());
+    }
+
+    const controls = document.createElement('div');
+    controls.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'music-dock-beat-btn';
+    playBtn.style.cssText = 'flex:none;min-width:40px;justify-content:center;';
+    playBtn.addEventListener('click', () => {
+      if (audio.paused) void audio.play().catch(() => {});
+      else audio.pause();
+    });
+    const seek = document.createElement('input');
+    seek.type = 'range';
+    seek.min = '0';
+    seek.step = '0.1';
+    seek.value = '0';
+    seek.setAttribute('aria-label', 'Position in the track');
+    seek.style.cssText = 'flex:1;min-width:0;accent-color:var(--accent-primary);cursor:pointer;';
+    seek.addEventListener('input', () => {
+      audio.currentTime = Number(seek.value);
+      this.paint();
+    });
+    const timeEl = document.createElement('span');
+    timeEl.className = 'music-dock-hint';
+    timeEl.style.cssText = 'flex:none;font-variant-numeric:tabular-nums;';
+    controls.append(playBtn, seek, timeEl);
     audio.addEventListener('waiting', () => {
       this.waiting = true;
       this.emitProgress();
@@ -423,7 +465,7 @@ class AudiusSource implements MusicSource {
     status.style.display = 'none';
     status.setAttribute('role', 'status');
 
-    root.append(row, audio, status);
+    root.append(row, controls, audio, status);
     host.appendChild(root);
     this.root = root;
     this.audio = audio;
@@ -432,6 +474,26 @@ class AudiusSource implements MusicSource {
     this.prevBtn = prev;
     this.nextBtn = next;
     this.status = status;
+    this.playBtn = playBtn;
+    this.seek = seek;
+    this.timeEl = timeEl;
+    this.paint();
+  }
+
+  /** Play / pause icon, seek bar and "1:02 / 3:40". Before the first play
+   *  (preload none) the length comes from the catalogue. */
+  private paint(): void {
+    const audio = this.audio;
+    if (!audio || !this.playBtn || !this.seek || !this.timeEl) return;
+    const playing = !audio.paused;
+    this.playBtn.textContent = playing ? '❚❚' : '▶';
+    this.playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    const known = Number.isFinite(audio.duration) && audio.duration > 0;
+    const total = known ? audio.duration : (this.queue[this.index]?.duration ?? 0);
+    this.seek.max = String(total || 0);
+    this.seek.value = String(Math.min(audio.currentTime, total || audio.currentTime));
+    this.seek.disabled = !total;
+    this.timeEl.textContent = `${clock(audio.currentTime)} / ${total ? clock(total) : '–:––'}`;
   }
 
   private navButton(text: string, label: string, step: number): HTMLButtonElement {
@@ -477,6 +539,7 @@ class AudiusSource implements MusicSource {
     if (this.nextBtn) this.nextBtn.disabled = i >= this.queue.length - 1;
     // A new item starts at 0: the grid re-anchors on the jump.
     this.onEvent?.({ type: 'progress', positionMs: 0, paused: !autoplay });
+    this.paint();
     if (autoplay) void audio.play().catch(() => {});
   }
 
@@ -510,6 +573,9 @@ class AudiusSource implements MusicSource {
     this.prevBtn = null;
     this.nextBtn = null;
     this.status = null;
+    this.playBtn = null;
+    this.seek = null;
+    this.timeEl = null;
     this.onEvent = null;
     this.currentId = null;
     this.queue = [];
