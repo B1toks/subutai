@@ -180,7 +180,11 @@ export function AppHeader({
           <button
             type="button"
             className={`header-action-btn${showMusicDock ? ' is-active' : ''}`}
-            onClick={() => setShowMusicDock((v) => !v)}
+            onClick={() => {
+              setShowMusicDock((v) => !v);
+              // On a phone the dock opens over the board: the menu closes.
+              setMobilePanel('none');
+            }}
             aria-label="Toggle music dock (beta)"
             aria-pressed={showMusicDock}
             data-tour="music"

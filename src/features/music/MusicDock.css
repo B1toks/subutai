@@ -4,15 +4,15 @@
   margin: 6px 10px 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: linear-gradient(135deg, rgba(29, 185, 84, 0.16), rgba(29, 185, 84, 0.06));
-  border: 1px solid rgba(29, 185, 84, 0.4);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 16%, transparent), color-mix(in srgb, var(--accent-primary) 6%, transparent));
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
   animation: music-coach-in 0.28s ease-out both;
 }
 
 .music-coach-title {
   font-size: 0.82rem;
   font-weight: 800;
-  color: #1db954;
+  color: var(--accent-primary);
   margin-bottom: 3px;
 }
 
@@ -27,14 +27,14 @@
   padding: 4px 12px;
   font-size: 0.75rem;
   font-weight: 700;
-  color: #0a0a0e;
-  background: #1db954;
+  color: var(--piece-text-on-bright);
+  background: var(--accent-primary);
   border: none;
   border-radius: 6px;
   cursor: pointer;
 }
 
-.music-coach-got:hover { background: #1ed760; }
+.music-coach-got:hover { background: color-mix(in srgb, var(--accent-primary) 82%, white); }
 
 @keyframes music-coach-in {
   from { opacity: 0; transform: translateY(-6px); }
@@ -83,7 +83,7 @@
   justify-content: space-between;
   padding: 10px var(--space-3);
   border-bottom: 1px solid color-mix(in srgb, var(--accent-primary) 10%, var(--btn-border));
-  background: linear-gradient(180deg, color-mix(in srgb, #1db954 8%, transparent), transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-primary) 8%, transparent), transparent);
 }
 
 .music-dock-title {
@@ -93,7 +93,7 @@
   font-weight: 700;
   font-size: 14px;
   letter-spacing: 0.01em;
-  color: #1db954; /* spotify green — brand color, intentionally untokenised */
+  color: var(--accent-primary);
 }
 
 .music-dock-row {
@@ -116,8 +116,8 @@
 .music-dock-load-btn {
   border: none;
   border-radius: 6px;
-  background: #1db954;
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--piece-text-on-bright);
   font-weight: 700;
   font-size: 13px;
   padding: 8px 14px;
@@ -180,15 +180,15 @@
 }
 
 .music-dock-beat-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, #1db954 60%, var(--btn-border));
+  border-color: color-mix(in srgb, var(--accent-primary) 60%, var(--btn-border));
   background: var(--bg-elevated);
 }
 
 .music-dock-beat-btn.is-active {
-  border-color: #1db954;
-  color: #fff;
-  background: color-mix(in srgb, #1db954 22%, transparent);
-  box-shadow: 0 0 10px color-mix(in srgb, #1db954 30%, transparent);
+  border-color: var(--accent-primary);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent-primary) 30%, transparent);
 }
 
 .music-dock-beat-btn:disabled { opacity: 0.45; cursor: default; }
@@ -287,13 +287,13 @@
 
 .music-dock-preset:hover {
   color: var(--text);
-  border-color: #1db954;
+  border-color: var(--accent-primary);
 }
 
 .music-dock-preset.is-active {
-  background: #1db954;
-  border-color: #1db954;
-  color: #fff;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--piece-text-on-bright);
 }
 
 /* SP-5 — pre-analyzed playlists. */
@@ -337,8 +337,8 @@
 }
 
 .music-dock-pl-card.is-playing {
-  border-color: #1db954;
-  box-shadow: 0 0 8px rgba(29, 185, 84, 0.25);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-primary) 25%, transparent);
 }
 
 .music-dock-pl-head {
@@ -350,8 +350,8 @@
 .music-dock-pl-play {
   display: inline-flex;
   border: none;
-  background: #1db954;
-  color: #fff;
+  background: var(--accent-primary);
+  color: var(--piece-text-on-bright);
   border-radius: 50%;
   width: 26px;
   height: 26px;
@@ -478,7 +478,7 @@
 }
 
 .music-dock-pl-trackrow.is-current .music-dock-pl-tracktitle {
-  color: #1db954;
+  color: var(--accent-primary);
   font-weight: 600;
 }
 
@@ -499,8 +499,8 @@
 }
 
 .music-dock-pl-trackplay:hover {
-  border-color: #1db954;
-  color: #1db954;
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
 }
 
 .music-dock-pl-tracktitle {
@@ -565,9 +565,9 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #1db954;
+  background: var(--accent-primary);
   margin-left: 4px;
-  box-shadow: 0 0 6px #1db954;
+  box-shadow: 0 0 6px var(--accent-primary);
   animation: music-livedot-pulse 1s ease-in-out infinite;
 }
 
@@ -596,7 +596,7 @@
 }
 
 .twitch-close-btn.is-on {
-  color: #1db954;
+  color: var(--accent-primary);
 }
 
 .music-dock-mini {
@@ -741,7 +741,7 @@
   border-radius: var(--radius-full, 999px);
 }
 
-.music-dock-live-conf.conf-high { background: rgba(29, 185, 84, 0.2); color: #1db954; }
+.music-dock-live-conf.conf-high { background: color-mix(in srgb, var(--accent-primary) 20%, transparent); color: var(--accent-primary); }
 .music-dock-live-conf.conf-mid { background: rgba(212, 168, 67, 0.18); color: var(--accent-primary); }
 .music-dock-live-conf.conf-low { background: var(--bg-elevated); color: var(--text-muted); }
 

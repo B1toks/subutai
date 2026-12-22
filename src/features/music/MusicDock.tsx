@@ -33,6 +33,8 @@ import { dockLayout, DOCK_WIDTH } from '../../ui/dockLayout';
 import { localData, LOCAL_KEYS, musicTutorialKey } from '../../infra/localData';
 // The dock borrows the Twitch panel's header, close and status classes.
 import '../twitch/TwitchPanel.css';
+// The dock's own styles load with the dock, not with every page.
+import './MusicDock.css';
 
 /* Music v1 — the dock plays any MusicSource (sources/: Spotify, SoundCloud,
  * Audius);
@@ -1098,15 +1100,17 @@ export function MusicDock({ onClose }: MusicDockProps) {
               ? ''
               : learned && Math.abs(learned.bpm - bpm) < 0.05
                 ? ' · learned'
-                : ' · auto · tap once to align'
+                : ' · auto · tap once on a beat to align'
           }`
         : savedBpm
           ? `saved ${savedBpm} BPM, tap to set the phase`
           : loadedIsCollection
             ? 'playlist: use Tab audio for live tempo, or tap'
             : autoBpm === 'none'
-              ? "couldn't detect, tap 4+ times"
-              : 'tap 4+ times to the beat';
+              ? 'BPM not found · tap along 4+ times'
+              : loadedUrl || fileName
+                ? 'tap along 4+ times to set the tempo'
+                : 'Paste a link, load a file or tap along';
 
   // M.12/13 — docked-left takes a fixed side column (CSS class); minimised
   // pins bottom-left; otherwise free-floating at the dragged position.
@@ -1290,6 +1294,14 @@ export function MusicDock({ onClose }: MusicDockProps) {
           is the single on/off the user usually touches. */}
       <div className="music-dock-syncline">
         <span className="music-dock-bpm">{tapsHint}</span>
+        <button
+          type="button"
+          className="music-dock-beat-btn"
+          onClick={() => { coachOnce('tap'); handleTap(); }}
+          title="Tap on the beat: 4+ taps set the tempo, one tap aligns it"
+        >
+          Tap
+        </button>
         {syncRunning ? (
           <button type="button" className="music-dock-beat-btn is-active" onClick={handleStopSync} aria-label="Stop beat sync">
             <Icon icon={Square} size="sm" aria-hidden /> Stop
@@ -1331,7 +1343,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
           ) : learned ? (
             <>
               <span className="music-dock-hint">
-                Learned: {learned.bpm} BPM, first beat at {(learned.firstBeatMs / 1000).toFixed(2)} s
+                Beat learned · first beat at {(learned.firstBeatMs / 1000).toFixed(2)} s
               </span>
               <button
                 type="button"
@@ -1344,7 +1356,6 @@ export function MusicDock({ onClose }: MusicDockProps) {
             </>
           ) : (
             <>
-              {/* Inline, not MusicDock.css: that file is in the first load. */}
               <button
                 type="button"
                 className="music-dock-beat-btn"
@@ -1371,16 +1382,10 @@ export function MusicDock({ onClose }: MusicDockProps) {
         onClick={() => setShowManual((v) => !v)}
         aria-expanded={showManual}
       >
-        Manual tempo <span className="music-dock-pl-caret">{showManual ? '▾' : '▸'}</span>
+        Tempo presets <span className="music-dock-pl-caret">{showManual ? '▾' : '▸'}</span>
       </button>
       {showManual && (
         <div className="music-dock-manual">
-          <div className="music-dock-beat">
-            <button type="button" className="music-dock-tap-btn" onClick={() => { coachOnce('tap'); handleTap(); }}>
-              TAP
-            </button>
-            <span className="music-dock-hint">tap 4× to set tempo, or pick a preset</span>
-          </div>
           <div className="music-dock-presets" role="group" aria-label="Tempo presets">
             {TEMPO_PRESETS.map((p) => (
               <button
@@ -1416,7 +1421,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
           {beatModeOn ? 'Beat Mode on' : 'Beat Mode'}
         </button>
         <span className="music-dock-hint">
-          {beatModeOn ? 'moves snap to the beat' : 'moves play in rhythm (classic)'}
+          {beatModeOn ? 'your moves snap to the beat' : 'off: moves play at once'}
         </span>
       </div>
 
@@ -1453,7 +1458,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
           ? 'capturing tab/system audio: equalizer + live tempo'
           : captureSource === 'mic'
             ? 'listening to the room: equalizer + live tempo'
-            : 'Tab audio = internal sound (headphones ok) · Mic = room sound'}
+            : 'Live tempo: Tab audio hears this tab, Mic hears the room'}
       </div>
       {micError && <div className="twitch-status twitch-status-error">{micError}</div>}
 
