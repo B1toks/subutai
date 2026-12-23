@@ -17,7 +17,7 @@
  * requested, so nothing is fetched until the user presses play. The
  * analysis fetch asks for skip_play_count.
  */
-import { analyzeWithEssentia } from '../essentiaBpm';
+import { analyzeWithEssentia, prewarmEssentia, type EssentiaResult } from '../essentiaBpm';
 import { LEARN_MIN_CONFIDENCE } from '../learnedTracks';
 import { normalizePhase, refineGrid } from '../positionSync';
 import type { BeatGrid, MountOptions, MusicSource, PlayerEvent, TrackMeta } from './types';
@@ -31,8 +31,14 @@ const ANALYZE_TIMEOUT_MS = 25_000;
  *  tracker takes the middle minute of that (34–94 s), past most intros —
  *  on the first 64 s two of six test tracks gave no usable ticks. */
 const ANALYZE_BYTES = 128 * 40_000;
+/** The first answer: 20 s from the same place, analysed as soon as they are
+ *  here (55 s of the stream) while the rest still loads. On 13 tracks it
+ *  gave the grid of the full minute for 11 and declined one. */
+const EARLY = { startSec: 34, lenSec: 20 };
+const EARLY_BYTES = 55 * 40_000;
 /** Share of the tracker's ticks that must sit on the fitted grid. */
 const MIN_INLIERS = 0.6;
+const EARLY_MIN_INLIERS = 0.8;
 const MIN_BPM = 40;
 const MAX_BPM = 220;
 
@@ -215,20 +221,36 @@ function resolveList(id: string): Promise<{ list: AudiusPlaylist; tracks: Audius
   return p;
 }
 
-/** Read at most `limit` bytes of a response body, then drop the rest. */
-async function readUpTo(res: Response, limit: number): Promise<ArrayBuffer> {
+/** Read at most `limit` bytes of a response body, then drop the rest.
+ *  `onPart` gets a copy of the first `partAt` bytes once they are in. */
+async function readUpTo(
+  res: Response,
+  limit: number,
+  partAt: number,
+  onPart: (bytes: ArrayBuffer) => void,
+): Promise<ArrayBuffer> {
   if (!res.body) return (await res.arrayBuffer()).slice(0, limit);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let partSent = false;
   while (total < limit) {
     const { done, value } = await reader.read();
     if (done || !value) break;
     chunks.push(value);
     total += value.length;
+    if (!partSent && total >= partAt) {
+      partSent = true;
+      onPart(join(chunks, partAt));
+    }
   }
   if (total >= limit) void reader.cancel().catch(() => {});
-  const out = new Uint8Array(Math.min(total, limit));
+  return join(chunks, Math.min(total, limit));
+}
+
+/** The first `size` bytes of the chunks, in one buffer. */
+function join(chunks: readonly Uint8Array[], size: number): ArrayBuffer {
+  const out = new Uint8Array(size);
   let at = 0;
   for (const c of chunks) {
     const take = Math.min(c.length, out.length - at);
@@ -237,6 +259,26 @@ async function readUpTo(res: Response, limit: number): Promise<ArrayBuffer> {
     if (at >= out.length) break;
   }
   return out.buffer;
+}
+
+const decode = (bytes: ArrayBuffer) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes);
+
+/** The grid of a track from the beats the tracker heard, or null. */
+function gridFrom(r: EssentiaResult | null, catalog: number | null, minInliers: number): BeatGrid | null {
+  if (!r) return null;
+  // Measured on Audius tracks: essentia's BPM figure is coarse (178.2 for
+  // 180, 142.6 for ~142.8) or an octave off, while its ticks sit on the
+  // real beats. So the tempo to fit is the catalogue's when Audius has
+  // one, the tracker's otherwise, and the grid is fitted to the ticks.
+  if (!catalog && (!(r.bpm >= MIN_BPM && r.bpm <= MAX_BPM) || r.confidence < LEARN_MIN_CONFIDENCE)) return null;
+  const g = refineGrid(r.ticksMs, 60000 / (catalog ?? r.bpm));
+  if (!g || g.inlierRatio < minInliers) return null;
+  const bpm = Math.round((60000 / g.intervalMs) * 100) / 100;
+  if (!(bpm >= MIN_BPM && bpm <= MAX_BPM)) return null;
+  // Folded into the rounded tempo's interval (the learned-track store
+  // checks firstBeatMs < 60000/bpm); the rounding moves a beat < 10 ms
+  // over a whole track.
+  return { bpm, firstBeatMs: normalizePhase(g.firstBeatMs, 60000 / bpm), confidence: g.inlierRatio };
 }
 
 // ── player ──
@@ -297,20 +339,28 @@ class AudiusSource implements MusicSource {
     return audiusBpm(await resolveTrack(id));
   }
 
-  learnOffline(trackId: string): Promise<BeatGrid | null> {
+  learnOffline(trackId: string, onEarly?: (grid: BeatGrid) => void): Promise<BeatGrid | null> {
     let p = this.learning.get(trackId);
     if (!p) {
-      p = this.analyze(trackId);
+      p = this.analyze(trackId, onEarly);
       this.learning.set(trackId, p);
       void p.finally(() => this.learning.delete(trackId));
     }
     return p;
   }
 
-  private async analyze(trackId: string): Promise<BeatGrid | null> {
+  private async analyze(trackId: string, onEarly?: (grid: BeatGrid) => void): Promise<BeatGrid | null> {
     if (isCollectionId(trackId)) return null;
     const t = await resolveTrack(trackId);
     if (!t || !playable(t)) return null;
+    prewarmEssentia();
+    const catalog = audiusBpm(t);
+    let finished = false;
+    const early = async (bytes: ArrayBuffer) => {
+      const r = await analyzeWithEssentia(await decode(bytes), EARLY);
+      const grid = gridFrom(r, catalog, EARLY_MIN_INLIERS);
+      if (grid && !finished) onEarly?.(grid);
+    };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), ANALYZE_TIMEOUT_MS);
     let bytes: ArrayBuffer;
@@ -320,34 +370,22 @@ class AudiusSource implements MusicSource {
         signal: ctl.signal,
       });
       if (!res.ok) return null;
-      bytes = await readUpTo(res, ANALYZE_BYTES);
+      bytes = await readUpTo(res, ANALYZE_BYTES, onEarly ? EARLY_BYTES : Infinity, (part) => {
+        early(part).catch(() => {}); // the full pass still answers
+      });
     } catch {
       return null;
     } finally {
       clearTimeout(timer);
     }
-    let buffer: AudioBuffer;
     try {
-      buffer = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(bytes);
+      const r = await analyzeWithEssentia(await decode(bytes));
+      return gridFrom(r, catalog, MIN_INLIERS);
     } catch {
       return null;
+    } finally {
+      finished = true;
     }
-    const r = await analyzeWithEssentia(buffer).catch(() => null);
-    if (!r) return null;
-    // Measured on Audius tracks: essentia's BPM figure is coarse (178.2 for
-    // 180, 142.6 for ~142.8) or an octave off, while its ticks sit on the
-    // real beats. So the tempo to fit is the catalogue's when Audius has
-    // one, the tracker's otherwise, and the grid is fitted to the ticks.
-    const catalog = audiusBpm(t);
-    if (!catalog && (!(r.bpm >= MIN_BPM && r.bpm <= MAX_BPM) || r.confidence < LEARN_MIN_CONFIDENCE)) return null;
-    const g = refineGrid(r.ticksMs, 60000 / (catalog ?? r.bpm));
-    if (!g || g.inlierRatio < MIN_INLIERS) return null;
-    const bpm = Math.round((60000 / g.intervalMs) * 100) / 100;
-    if (!(bpm >= MIN_BPM && bpm <= MAX_BPM)) return null;
-    // Folded into the rounded tempo's interval (the learned-track store
-    // checks firstBeatMs < 60000/bpm); the rounding moves a beat < 10 ms
-    // over a whole track.
-    return { bpm, firstBeatMs: normalizePhase(g.firstBeatMs, 60000 / bpm), confidence: g.inlierRatio };
   }
 
   async mount(host: HTMLElement, id: string, opts: MountOptions): Promise<'ready' | 'stale'> {

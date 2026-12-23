@@ -12,13 +12,12 @@ import {
   type MusicSource, type PlayerEvent, type SourceKind,
 } from '../../integrations/music/sources';
 import { analyzeAudioBuffer } from '../../integrations/music/fileBpm';
-import { analyzeWithEssentia } from '../../integrations/music/essentiaBpm';
+import { analyzeWithEssentia, prewarmEssentia } from '../../integrations/music/essentiaBpm';
 import { liveEssentia, type LiveBeatResult } from '../../integrations/music/liveEssentia';
 import {
-  getLearned, saveLearned, forgetLearned, LearnSession, LEARN_AGREEMENT,
+  getLearned, saveLearned, forgetLearned, LearnSession,
   type LearnedTrack,
 } from '../../integrations/music/learnedTracks';
-import { intervalForBpm, trackPhaseFromWallBeat } from '../../integrations/music/positionSync';
 import { beatPll } from '../../integrations/music/beatPll';
 import { liveBpm } from '../../integrations/music/liveBpm';
 import { beatMode } from '../../integrations/music/beatMode';
@@ -221,7 +220,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
   const [trackKey, setTrackKey] = useState<string | null>(null);
   const [learned, setLearned] = useState<LearnedTrack | null>(null);
   // offline: the source analyses its own stream (Audius), no capture.
-  const [learning, setLearning] = useState<{ observations: number; offline?: boolean } | null>(null);
+  const [learning, setLearning] = useState<{ progress: number; offline?: boolean } | null>(null);
   // The last track whose stream analysis found no steady beat (retrying
   // would give the same answer, so the dock says so instead).
   const [offlineMiss, setOfflineMiss] = useState<string | null>(null);
@@ -503,8 +502,17 @@ export function MusicDock({ onClose }: MusicDockProps) {
     if (!source.learnOffline) return;
     offlineTriedRef.current.add(tid);
     offlineActiveRef.current = tid;
-    setLearning({ observations: 0, offline: true });
-    const grid = await source.learnOffline(tid).catch(() => null);
+    setLearning({ progress: 0, offline: true });
+    const live = () => micEq.getSource() === 'mic' || micEq.getSource() === 'display';
+    const playing = () => source === sourceRef.current && source.currentTrackId() === tid;
+    // The early grid puts the board in time; the full one is what is saved.
+    const grid = await source
+      .learnOffline(tid, (early) => {
+        if (!playing() || live()) return;
+        applyLearned(source, { ...early, learnedAt: Date.now() }, tid);
+        if (offlineActiveRef.current === tid) setLearning({ progress: 0.5, offline: true });
+      })
+      .catch(() => null);
     const entry: LearnedTrack | null = grid ? { ...grid, learnedAt: Date.now() } : null;
     if (entry) saveLearned(tid, entry);
     if (offlineActiveRef.current === tid) {
@@ -515,17 +523,16 @@ export function MusicDock({ onClose }: MusicDockProps) {
       setOfflineMiss(tid);
       return;
     }
-    if (source !== sourceRef.current || source.currentTrackId() !== tid) return;
+    if (!playing()) return;
     setLearned(entry);
     setTrackKey(tid);
-    const liveNow = micEq.getSource() === 'mic' || micEq.getSource() === 'display';
-    if (!liveNow) applyLearned(source, entry, tid);
+    if (!live()) applyLearned(source, entry, tid);
   }
 
   // ── Music v1: learn the exact beat of a streamed track ──
   // Consent = pressing Learn: it opens the browser's tab-audio picker (the
   // same capture as "Tab audio"). Confident live passes are mapped from
-  // the wall clock onto the player's clock until two agree; the result is
+  // the wall clock onto the player's clock until they agree; the result is
   // saved per source + track id, and the capture this started is stopped.
   async function handleLearn() {
     const source = sourceRef.current;
@@ -543,13 +550,15 @@ export function MusicDock({ onClose }: MusicDockProps) {
       if (micEq.getSource() !== 'display') return; // picker cancelled: error shown
     }
     learnRef.current = { session: new LearnSession(tid), startedCapture };
-    setLearning({ observations: 0 });
+    liveEssentia.setLearning(true);
+    setLearning({ progress: 0 });
     if (source.isPaused()) source.play();
   }
 
   function cancelLearn() {
     const learn = learnRef.current;
     learnRef.current = null;
+    liveEssentia.setLearning(false);
     setLearning(null);
     if (learn?.startedCapture && micEq.getSource() === 'display') stopCapture();
   }
@@ -570,12 +579,17 @@ export function MusicDock({ onClose }: MusicDockProps) {
     if (source.currentTrackId() !== learn.session.trackId || source.isPaused()) return false;
     const pos = source.positionMs();
     if (pos === null) return false;
-    const firstBeatMs = trackPhaseFromWallBeat(r.lastBeatWallMs, intervalForBpm(r.bpm), pos, performance.now());
-    const out = learn.session.add({ bpm: r.bpm, firstBeatMs, confidence: r.confidence });
-    setLearning({ observations: learn.session.observations });
+    const out = learn.session.add({
+      bpm: r.bpm,
+      confidence: r.confidence,
+      ticksWallMs: r.ticksWallMs,
+      trackOffsetMs: pos - performance.now(),
+    });
+    setLearning({ progress: learn.session.progress });
     if (!out) return false;
     saveLearned(learn.session.trackId, out);
     learnRef.current = null;
+    liveEssentia.setLearning(false);
     setLearning(null);
     setLearned(out);
     setTrackKey(learn.session.trackId);
@@ -895,6 +909,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
 
     // Offline analysis on a throwaway decode context.
     setFileAnalyzing(true);
+    prewarmEssentia(); // while the file is decoded
     beatEngine.setBase('track');
     try {
       const bytes = await file.arrayBuffer();
@@ -960,6 +975,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
       // Toggling the same source off; a different source starts fresh.
       if (wasSource === source) return;
     }
+    liveEssentia.prewarm(); // loads while the user picks
     const result: MicStartResult =
       source === 'display' ? await micEq.startDisplay() : await micEq.start();
     if (result.ok) {
@@ -983,9 +999,10 @@ export function MusicDock({ onClose }: MusicDockProps) {
         }
       }
       liveBpm.start(); // SP-7 — start listening for the tempo
-      liveEssentia.start(); // M.23 — the accurate tracker joins ~10s in
+      liveEssentia.start(); // M.23 — the accurate tracker joins after 6 s of sound
       beatPll.start(); // M.27 — phase glue between essentia passes
     } else {
+      liveEssentia.stop();
       setMicOn(false);
       const messages: Record<string, string> = {
         denied:
@@ -1100,7 +1117,9 @@ export function MusicDock({ onClose }: MusicDockProps) {
               ? ''
               : learned && Math.abs(learned.bpm - bpm) < 0.05
                 ? ' · learned'
-                : ' · auto · tap once on a beat to align'
+                : learning?.offline && learning.progress > 0
+                  ? ' · auto'
+                  : ' · auto · tap once on a beat to align'
           }`
         : savedBpm
           ? `saved ${savedBpm} BPM, tap to set the phase`
@@ -1325,7 +1344,7 @@ export function MusicDock({ onClose }: MusicDockProps) {
         <div className="music-dock-beat music-dock-learn">
           {learning?.offline ? (
             <span className="music-dock-hint" role="status">
-              Analysing the beat of this track…
+              {learning.progress > 0 ? 'In time already, refining the beat…' : 'Analysing the beat of this track…'}
             </span>
           ) : !learned && offlineMiss === trackKey && loadedHit?.source.learnOffline ? (
             <span className="music-dock-hint" role="status">
@@ -1334,7 +1353,9 @@ export function MusicDock({ onClose }: MusicDockProps) {
           ) : learning ? (
             <>
               <span className="music-dock-hint" role="status">
-                Learning the beat… {learning.observations}/{LEARN_AGREEMENT} steady passes, keep the track playing
+                {learning.progress > 0
+                  ? `Learning the beat… ${Math.round(learning.progress * 100)}%, keep the track playing`
+                  : 'Listening… keep the track playing'}
               </span>
               <button type="button" className="music-dock-beat-btn" onClick={cancelLearn}>
                 Cancel

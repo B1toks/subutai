@@ -85,8 +85,9 @@ export interface MusicSource {
   /** The source's own BPM for a track id, null when it has none. */
   catalogBpm?(id: string): Promise<number | null>;
   /** Analyse the track's audio straight from the stream (no capture, no
-   *  consent dialog) into an exact grid; null when it is not confident. */
-  learnOffline?(trackId: string): Promise<BeatGrid | null>;
+   *  consent dialog) into an exact grid; null when it is not confident.
+   *  onEarly may get a first grid from a short stretch, seconds sooner. */
+  learnOffline?(trackId: string, onEarly?: (grid: BeatGrid) => void): Promise<BeatGrid | null>;
 }
 
 /** Position clock shared by the adapters: last reported position plus the

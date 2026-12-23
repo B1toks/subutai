@@ -9,6 +9,7 @@ import {
   loadLearned,
   saveLearned,
   type LearnedTrack,
+  type LearnObservation,
 } from './learnedTracks';
 
 const entry = (over: Partial<LearnedTrack> = {}): LearnedTrack => ({
@@ -75,30 +76,61 @@ describe('learned-track cache', () => {
 });
 
 describe('LearnSession', () => {
-  it('learns once two passes agree on tempo and phase', () => {
+  /** A pass that heard [fromSec, toSec] of a track whose beats sit at
+   *  first + k·60000/bpm; the wall clock is `wall` ms ahead of the player. */
+  const wall = 5_000_000;
+  const pass = (
+    bpm: number,
+    first: number,
+    fromSec: number,
+    toSec: number,
+    over: Partial<LearnObservation> & { jitter?: number } = {},
+  ): LearnObservation => {
+    const iv = 60000 / bpm;
+    const ticksWallMs: number[] = [];
+    let s = 11 + fromSec;
+    for (let t = first; t < toSec * 1000; t += iv) {
+      s = (s * 16807) % 2147483647;
+      if (t >= fromSec * 1000) ticksWallMs.push(wall + t + ((s / 2147483647) * 2 - 1) * (over.jitter ?? 0));
+    }
+    const { jitter: _jitter, ...rest } = over;
+    return { bpm, confidence: 0.6, ticksWallMs, trackOffsetMs: -wall, ...rest };
+  };
+
+  it('learns once passes that agree cover enough music', () => {
     const s = new LearnSession('soundcloud:a/b');
-    expect(s.add({ bpm: 124.1, firstBeatMs: 228, confidence: 0.5 }, 1)).toBeNull();
-    const out = s.add({ bpm: 123.9, firstBeatMs: 236, confidence: 0.7 }, 2);
-    expect(out).toEqual({ bpm: 124, firstBeatMs: 232, confidence: 0.5, learnedAt: 2 });
+    expect(s.add(pass(124, 230, 60, 66))).toBeNull();
+    expect(s.progress).toBeGreaterThan(0.3);
+    expect(s.add(pass(124, 230, 60, 69))).toBeNull(); // agrees, but 9 s only
+    const out = s.add(pass(124, 230, 61, 75, { confidence: 0.5 }), 2);
+    expect(out).toMatchObject({ bpm: 124, confidence: 0.5, learnedAt: 2 });
+    expect(out!.firstBeatMs).toBeCloseTo(230, 3);
   });
 
-  it('averages phases across the beat boundary', () => {
+  it('is not misled by a coarse BPM figure far into the track', () => {
+    // Two right answers half a BPM apart, 3 minutes in: compared by the
+    // first beat each implies they would be hundreds of ms apart.
     const s = new LearnSession('soundcloud:a/b');
-    // 120 BPM: 495 and 5 are 10 ms apart, mean on the circle ~0
-    s.add({ bpm: 120, firstBeatMs: 495, confidence: 0.6 });
-    const out = s.add({ bpm: 120, firstBeatMs: 5, confidence: 0.6 });
-    expect(out).not.toBeNull();
-    const d = Math.min(out!.firstBeatMs, 500 - out!.firstBeatMs);
-    expect(d).toBeLessThan(1);
+    s.add(pass(140, 90, 180, 189, { bpm: 139.6, jitter: 8 }));
+    const out = s.add(pass(140, 90, 182, 196, { bpm: 140.2, jitter: 8 }));
+    expect(out?.bpm).toBe(140);
+    expect(Math.abs(out!.firstBeatMs - 90)).toBeLessThan(10);
   });
 
-  it('restarts on disagreement and ignores weak passes', () => {
+  it('keeps a tempo that is not a whole number', () => {
     const s = new LearnSession('soundcloud:a/b');
-    expect(s.add({ bpm: 124, firstBeatMs: 100, confidence: 0.2 })).toBeNull(); // too weak
-    expect(s.observations).toBe(0);
-    s.add({ bpm: 124, firstBeatMs: 100, confidence: 0.6 });
-    expect(s.add({ bpm: 124, firstBeatMs: 300, confidence: 0.6 })).toBeNull(); // phase off
-    expect(s.add({ bpm: 131, firstBeatMs: 300, confidence: 0.6 })).toBeNull(); // tempo off
-    expect(s.add({ bpm: 131.4, firstBeatMs: 310, confidence: 0.6 })?.bpm).toBe(131.2);
+    s.add(pass(98.5, 40, 10, 19));
+    expect(s.add(pass(98.5, 40, 12, 26))?.bpm).toBe(98.5);
+  });
+
+  it('restarts on another beat, another tempo or a seek; ignores weak passes', () => {
+    const s = new LearnSession('soundcloud:a/b');
+    expect(s.add(pass(124, 100, 60, 75, { confidence: 0.2 }))).toBeNull();
+    expect(s.progress).toBe(0);
+    s.add(pass(124, 100, 60, 75));
+    expect(s.add(pass(124, 300, 60, 75))).toBeNull(); // the beat is elsewhere
+    expect(s.add(pass(131, 300, 60, 75))).toBeNull(); // another tempo
+    expect(s.add(pass(131, 300, 60, 75, { trackOffsetMs: -wall + 20_000 }))).toBeNull(); // a seek
+    expect(s.add(pass(131, 300, 62, 77, { trackOffsetMs: -wall + 20_000 }))?.bpm).toBe(131);
   });
 });

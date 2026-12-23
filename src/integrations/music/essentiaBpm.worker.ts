@@ -26,7 +26,8 @@ import type * as tfType from '@tensorflow/tfjs';
 import { TEMPOCNN_ENABLED } from './tempoCnnFlag';
 
 interface AnalyzeRequest {
-  pcm: Float32Array;
+  /** Absent: only load the WASM, so the first real request does not wait. */
+  pcm?: Float32Array;
   /** Must be 44100 — RhythmExtractor2013 assumes it. */
   sampleRate: number;
   /** M.28 — same audio at 11025 Hz; presence (with modelUrl) enables TempoCNN. */
@@ -164,6 +165,7 @@ async function runTempoCnn(pcm11k: Float32Array, modelUrl: string): Promise<Temp
 self.onmessage = async (e: MessageEvent<AnalyzeRequest>) => {
   try {
     if (!essentia) essentia = new Essentia(EssentiaWASM);
+    if (!e.data.pcm) return;
     const vec = essentia.arrayToVector(e.data.pcm);
     const res = essentia.RhythmExtractor2013(vec, 208, 'multifeature', 40);
     const ticks = Array.from(essentia.vectorToArray(res.ticks));

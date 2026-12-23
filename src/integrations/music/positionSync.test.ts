@@ -8,7 +8,6 @@ import {
   normalizePhase,
   phaseFit,
   refineGrid,
-  trackPhaseFromWallBeat,
 } from './positionSync';
 import { BeatEngine } from './beatEngine';
 
@@ -44,14 +43,6 @@ describe('beat from the player position', () => {
   it('folds the phase into one interval', () => {
     expect(normalizePhase(1_120, 500)).toBe(120);
     expect(normalizePhase(-380, 500)).toBe(120);
-  });
-
-  it('turns a beat heard on the wall clock into a track phase', () => {
-    // player at 30 000 ms when the wall clock read 5 000; a beat was heard
-    // at wall 5 230 → track time 30 230 → phase 230 at 120 BPM.
-    expect(trackPhaseFromWallBeat(5_230, 500, 30_000, 5_000)).toBe(230);
-    // a beat heard BEFORE the position sample works the same
-    expect(trackPhaseFromWallBeat(4_770, 500, 30_000, 5_000)).toBe(270);
   });
 
   it('tells a seek or track change from report jitter', () => {

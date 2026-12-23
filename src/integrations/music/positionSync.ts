@@ -63,21 +63,6 @@ export function isPositionJump(expectedMs: number, reportedMs: number, intervalM
 }
 
 /**
- * Track-time phase of a beat heard at wall time beatWallMs, given that the
- * player was at positionMs at wall time positionWallMs (and playing).
- * This is how a live-captured beat (essentia, wall clock) becomes the
- * first-beat offset of the track (player clock) for the learned cache.
- */
-export function trackPhaseFromWallBeat(
-  beatWallMs: number,
-  intervalMs: number,
-  positionMs: number,
-  positionWallMs: number,
-): number {
-  return normalizePhase(positionMs + (beatWallMs - positionWallMs), intervalMs);
-}
-
-/**
  * Fit beat times (ms on the track clock) to a grid of a KNOWN interval:
  * the circular-mean phase and how tightly the times sit on it (1 = every
  * time on the grid, ~0 = spread evenly: the times follow another tempo).
@@ -114,8 +99,9 @@ export function phaseFit(timesMs: readonly number[], intervalMs: number): { phas
 export function refineGrid(
   timesMs: readonly number[],
   approxIntervalMs: number,
+  minBeats = 8,
 ): { intervalMs: number; firstBeatMs: number; inlierRatio: number } | null {
-  if (timesMs.length < 8 || !(approxIntervalMs > 0)) return null;
+  if (timesMs.length < minBeats || !(approxIntervalMs > 0)) return null;
   let iv = approxIntervalMs;
   let phase = phaseFit(timesMs, iv).phaseMs;
   let inliers = 0;
@@ -135,7 +121,7 @@ export function refineGrid(
       skt += k * t;
     }
     const den = n * skk - sk * sk;
-    if (n < 8 || den <= 0) return null;
+    if (n < minBeats || den <= 0) return null;
     const slope = (n * skt - sk * st) / den;
     if (!(slope > approxIntervalMs * 0.97 && slope < approxIntervalMs * 1.03)) return null;
     phase = (st - slope * sk) / n;

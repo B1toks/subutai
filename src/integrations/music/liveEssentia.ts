@@ -1,13 +1,14 @@
 /**
  * M.23 — live beat tracking with essentia.js over the capture ring buffer.
  *
- * Every ~12s the last ~20s of RAW capture audio (micEq's PCM tap) goes
- * through RhythmExtractor2013 in the shared worker. Unlike the histogram
+ * The last seconds of RAW capture audio (micEq's PCM tap) go through
+ * RhythmExtractor2013 in a worker: first after 6 s of sound, then every 3 s
+ * until a confident answer, then every 6 s. Unlike the histogram
  * detector this is a full beat tracker: it returns the tempo AND the beat
  * tick times, which we anchor to the wall clock — so each confident result
  * both corrects the tempo and re-phases the grid onto real beats. The
- * histogram detector stays as the instant first-lock (essentia needs ~10s
- * of buffer before its first read) and as the fallback when the worker
+ * histogram detector stays as the instant first-lock (essentia needs 6s
+ * of sound before its first read) and as the fallback when the worker
  * has nothing confident to say.
  *
  * M.28 — TempoCNN as the tempo arbiter. The same window also goes to the
@@ -24,6 +25,7 @@
  */
 
 import { micEq } from './micEqualizer';
+import { refineGrid } from './positionSync';
 import { TEMPOCNN_ENABLED } from './tempoCnnFlag';
 import type { TempoCnnResult } from './essentiaBpm.worker';
 
@@ -33,6 +35,8 @@ export interface LiveBeatResult {
   confidence: number;
   /** Wall-clock (performance.now) time of the most recent beat tick. */
   lastBeatWallMs: number;
+  /** Every beat heard in the window, wall clock, ms. */
+  ticksWallMs: number[];
 }
 
 type Listener = (r: LiveBeatResult) => void;
@@ -41,12 +45,22 @@ type Listener = (r: LiveBeatResult) => void;
 // 12s/20s). Drops and tempo changes get confirmed in seconds, not a
 // half-cycle later. Devices where one pass takes >2.5s fall back to the
 // old 12s cadence automatically — accuracy is not worth a hot phone.
-const FIRST_AFTER_MS = 10_500;
+//
+// The first answer: measured on real tracks, 6 s of sound give the right
+// tempo as often as 14 s do (40 and 39 of 44 windows); under 6 s the
+// tracker reports no confidence at all. So it speaks at 6 s, and repeats
+// every 3 s until it is sure.
+const LISTEN_POLL_MS = 250;
+const FAST_EVERY_MS = 3_000;
+const FAST_PASSES = 6; // then the usual cadence: this may have no beat
+const LOCK_CONFIDENCE = 0.35;
 const ANALYZE_EVERY_MS = 6_000;
 const SLOW_DEVICE_EVERY_MS = 12_000;
 const SLOW_PASS_MS = 2_500;
 const WINDOW_SEC = 14;
-const MIN_BUFFER_SEC = 10;
+const MIN_BUFFER_SEC = 6;
+/** Beats a 6 s window must hold: 6 is 60 BPM. */
+const LIVE_MIN_BEATS = 6;
 const TARGET_SR = 44100;
 const WORKER_TIMEOUT_MS = 20_000;
 
@@ -140,6 +154,10 @@ class LiveEssentiaTracker {
   /** M.26 — the last pass took long: this device gets the relaxed cadence. */
   private slowDevice = false;
   private listeners = new Set<Listener>();
+  /** Passes since the sound began, and whether one of them was confident. */
+  private passes = 0;
+  private locked = false;
+  private learning = false;
 
   isRunning(): boolean {
     return this.running;
@@ -148,11 +166,25 @@ class LiveEssentiaTracker {
   start(): void {
     if (this.running) return;
     this.running = true;
-    this.schedule(FIRST_AFTER_MS);
+    this.passes = 0;
+    this.locked = false;
+    this.prewarm();
+    this.schedule(LISTEN_POLL_MS);
+  }
+
+  /** Load the WASM ahead: while the user picks a tab, while sound comes in. */
+  prewarm(): void {
+    this.ensureWorker();
+  }
+
+  /** A track is being learned: keep the fast cadence until told otherwise. */
+  setLearning(on: boolean): void {
+    this.learning = on;
   }
 
   stop(): void {
     this.running = false;
+    this.learning = false;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.worker?.terminate();
@@ -168,10 +200,24 @@ class LiveEssentiaTracker {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(async () => {
       this.timer = null;
+      if (micEq.soundSeconds() < MIN_BUFFER_SEC) {
+        // Silence, or a track that has just begun: it gets a fast start too.
+        this.passes = 0;
+        this.locked = false;
+        this.schedule(LISTEN_POLL_MS);
+        return;
+      }
       const t0 = performance.now();
       await this.analyze();
-      this.slowDevice = performance.now() - t0 > SLOW_PASS_MS;
-      this.schedule(this.slowDevice ? SLOW_DEVICE_EVERY_MS : ANALYZE_EVERY_MS);
+      const tookMs = performance.now() - t0;
+      this.passes++;
+      this.slowDevice = tookMs > SLOW_PASS_MS;
+      const fast = this.learning || (!this.locked && this.passes < FAST_PASSES);
+      this.schedule(
+        fast
+          ? Math.max(FAST_EVERY_MS - tookMs, tookMs) // at most half the time busy
+          : this.slowDevice ? SLOW_DEVICE_EVERY_MS : ANALYZE_EVERY_MS,
+      );
     }, delayMs);
   }
 
@@ -199,6 +245,7 @@ class LiveEssentiaTracker {
       this.worker = new Worker(new URL('./essentiaBpm.worker.ts', import.meta.url), {
         type: 'module',
       });
+      this.worker.postMessage({});
     }
     return this.worker;
   }
@@ -249,10 +296,24 @@ class LiveEssentiaTracker {
       );
       const windowDurMs = (pcm.length / sr) * 1000;
       const windowStartWall = grab.endWallMs - windowDurMs;
+      const ticksWallMs = res.ticks.map((t) => windowStartWall + t * 1000);
+      let lastBeatWallMs = ticksWallMs[ticksWallMs.length - 1];
+      let exact = bpm;
+      // The beats of the window together place the last one better than its
+      // own tick does, and give a finer tempo than the tracker's figure.
+      const fit = refineGrid(ticksWallMs, 60000 / bpm, LIVE_MIN_BEATS);
+      if (fit && fit.inlierRatio >= 0.6) {
+        exact = 60000 / fit.intervalMs;
+        lastBeatWallMs =
+          fit.firstBeatMs +
+          Math.round((lastBeatWallMs - fit.firstBeatMs) / fit.intervalMs) * fit.intervalMs;
+      }
+      if (confidence >= LOCK_CONFIDENCE) this.locked = true;
       const result: LiveBeatResult = {
-        bpm: Math.round(bpm * 10) / 10,
+        bpm: Math.round(exact * 10) / 10,
         confidence,
-        lastBeatWallMs: windowStartWall + res.ticks[res.ticks.length - 1] * 1000,
+        lastBeatWallMs,
+        ticksWallMs,
       };
       this.listeners.forEach((cb) => {
         try {

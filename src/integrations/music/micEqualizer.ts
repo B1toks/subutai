@@ -26,6 +26,9 @@ const SMOOTHING = 0.6;            // M.14 — was 0.82; lower = snappier, less l
 const UPDATE_INTERVAL_MS = 33;    // ~30fps emit cap
 
 // Auto-gain calibration knobs.
+/** Below this a block is silence (a tab before playback), not a quiet part. */
+const QUIET_PEAK = 0.002;
+const QUIET_RESET_SEC = 1.5;
 const INITIAL_GAIN = 3.0;
 const MIN_GAIN = 1.0;
 const MAX_GAIN = 8.0;
@@ -75,6 +78,14 @@ export class MicEqualizer {
   private ringFilled = 0;
   private ringRate = 0;
   private ringEndWallMs = 0;
+  /** Samples written since the tap opened, and the wall time of sample 0.
+   *  The callback runs late by a varying few ms; the earliest it ever ran
+   *  is the true clock, so windows cut at different moments line up. */
+  private ringTotal = 0;
+  private ringZeroWallMs = Infinity;
+  /** Samples since sound began: silence before a track is not music heard. */
+  private soundSamples = 0;
+  private quietSamples = 0;
 
   isRunning(): boolean {
     return this.ctx !== null;
@@ -222,17 +233,32 @@ export class MicEqualizer {
     this.ring = new Float32Array(Math.ceil(RING_SEC * ctx.sampleRate));
     this.ringPos = 0;
     this.ringFilled = 0;
+    this.ringTotal = 0;
+    this.ringZeroWallMs = Infinity;
+    this.soundSamples = 0;
+    this.quietSamples = 0;
     const proc = ctx.createScriptProcessor(4096, 1, 1);
     proc.onaudioprocess = (ev) => {
       const input = ev.inputBuffer.getChannelData(0);
       const ring = this.ring;
       if (!ring) return;
+      let peak = 0;
       for (let i = 0; i < input.length; i++) {
-        ring[this.ringPos] = input[i];
+        const v = input[i];
+        ring[this.ringPos] = v;
         this.ringPos = (this.ringPos + 1) % ring.length;
+        if (v > peak) peak = v;
+        else if (-v > peak) peak = -v;
       }
       this.ringFilled = Math.min(ring.length, this.ringFilled + input.length);
-      this.ringEndWallMs = performance.now();
+      this.ringTotal += input.length;
+      const lenMs = (this.ringTotal / this.ringRate) * 1000;
+      // The 1 ms let-out follows a clock that really moved (a dropped block).
+      this.ringZeroWallMs = Math.min(performance.now() - lenMs, this.ringZeroWallMs + 1);
+      this.ringEndWallMs = this.ringZeroWallMs + lenMs;
+      this.quietSamples = peak < QUIET_PEAK ? this.quietSamples + input.length : 0;
+      if (this.quietSamples > QUIET_RESET_SEC * this.ringRate) this.soundSamples = 0;
+      else if (this.soundSamples > 0 || this.quietSamples === 0) this.soundSamples += input.length;
     };
     const mute = ctx.createGain();
     mute.gain.value = 0;
@@ -242,15 +268,20 @@ export class MicEqualizer {
     this.tapMute = mute;
   }
 
+  /** Seconds of sound heard without a break (0 in silence, or no capture). */
+  soundSeconds(): number {
+    return this.ringRate ? Math.min(this.soundSamples, this.ringFilled) / this.ringRate : 0;
+  }
+
   /** M.23 — copy of the most recent `seconds` of raw capture PCM, with
-   *  the wall-clock time of its last sample (for phase anchoring). Null
-   *  until a capture is running and the ring has data. */
+   *  the wall-clock time of its last sample (for phase anchoring). Only
+   *  what was heard since sound began; null when there is none. */
   getRecentPcm(
     seconds: number,
   ): { pcm: Float32Array; sampleRate: number; endWallMs: number } | null {
     const ring = this.ring;
     if (!ring || this.ringFilled === 0 || !this.ringRate) return null;
-    const want = Math.min(Math.floor(seconds * this.ringRate), this.ringFilled);
+    const want = Math.min(Math.floor(seconds * this.ringRate), this.ringFilled, this.soundSamples);
     if (want <= 0) return null;
     const out = new Float32Array(want);
     let start = this.ringPos - want;
