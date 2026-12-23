@@ -29,6 +29,7 @@ export const LOCAL_KEYS = {
   tutorialDone: 'subutai_tutorial_done',
   theme: 'subutai_theme',
   effects3d: 'subutai_3d',
+  effects: 'subutai_effects',
   // Sound and music
   audioEnabled: 'subutai_audio_enabled',
   audioVolume: 'subutai_audio_volume',

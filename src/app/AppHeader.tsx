@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { Cast, Disc3, HelpCircle, Menu, MessageSquare, SlidersHorizontal, Trophy, X } from 'lucide-react';
 import { AudioToggle } from './AudioToggle';
 import { Effects3DToggle } from './Effects3DToggle';
+import { EffectsToggle } from './EffectsToggle';
 import { Icon } from '../components/Icon';
 import type { MultiplayerSyncHandle } from '../features/online/useMultiplayerSync';
 import { MusicToggle } from '../features/music/MusicToggle';
@@ -250,6 +251,7 @@ export function AppHeader({
         <MusicToggle />
         <AudioToggle />
         <Effects3DToggle />
+        <EffectsToggle />
         <ThemeToggle />
       </div>
       {/* V1 — the two things a player reaches for most often stay in the

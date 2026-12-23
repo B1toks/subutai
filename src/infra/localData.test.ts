@@ -18,6 +18,7 @@ describe('localData', () => {
       tutorialDone: 'subutai_tutorial_done',
       theme: 'subutai_theme',
       effects3d: 'subutai_3d',
+      effects: 'subutai_effects',
       audioEnabled: 'subutai_audio_enabled',
       audioVolume: 'subutai_audio_volume',
       musicEnabled: 'subutai_music_enabled',

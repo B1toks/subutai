@@ -442,6 +442,29 @@
 /* Marks on a square. */
 [data-theme="crown"] .tile.selected::before { box-shadow: inset 0 0 0 4px var(--yellow); }
 
+/* ── Effects ── */
+/* The base capture ring takes the square's own face away with it: here that
+   left a black hole, and a black piece on it was gone. The face stays. */
+[data-theme="crown"] .tile { border-radius: 0; }
+[data-theme="crown"] .tile:is(.is-capture-burst, .enpassant-explosion) { z-index: 5; }
+[data-theme="crown"] .tile:is(.is-capture-burst, .enpassant-explosion)::before { inset: 0; border: 0; border-radius: 0; animation: none; z-index: auto; }
+/* Full effects in the theme's three colours: square chips, not embers. */
+[data-theme="crown"][data-fx="full"] .tile:is(.is-capture-burst, .enpassant-explosion)::after {
+  width: 7px;
+  height: 7px;
+  margin: -3px 0 0 -3px;
+  border-radius: 1px;
+  background: none;
+  animation: crown-chips 560ms cubic-bezier(0.16, 0.84, 0.44, 1) both;
+}
+@keyframes crown-chips {
+  from { box-shadow: 0 0 var(--yellow), 0 0 #fff, 0 0 var(--ink), 0 0 var(--yellow), 0 0 #fff, 0 0 var(--ink), 0 0 var(--yellow), 0 0 #fff; opacity: 1; }
+  60%  { opacity: 1; }
+  to   { box-shadow: 52px -30px var(--yellow), 18px -58px #fff, -30px -50px var(--ink), -60px -12px var(--yellow), -48px 36px #fff, -10px 58px var(--ink), 34px 48px var(--yellow), 60px 12px #fff; opacity: 0; }
+}
+[data-theme="crown"] .capture-strobe { --strobe-color: rgba(255, 255, 255, 0.1); }
+[data-theme="crown"] .capture-strobe.is-queen { --strobe-color: rgba(242, 183, 5, 0.18); }
+
 /* The lead-in to the endgame cut, in the theme's own black. */
 [data-theme="crown"] .checkmate-shatter { display: none; }
 [data-theme="crown"] .victory-freeze { background: rgba(17, 17, 17, 0.9); }
