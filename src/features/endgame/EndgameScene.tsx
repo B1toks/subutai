@@ -34,7 +34,8 @@
  * subutaiEndgame('victory' | 'defeat', { full: true }).
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CrownEndgame } from './CrownEndgame';
 import { music } from '../../integrations';
 
 export type VictoryTheme = 'red' | 'blue';
@@ -207,7 +208,14 @@ interface Spark {
   size: number;
 }
 
-export function EndgameScene({ kind, theme, king, prelude, onDone }: Props) {
+/** The Crown theme has a cut of its own; every other theme plays the pixels.
+ *  Read once, so a theme change under the scene can not restart it. */
+export function EndgameScene(props: Props) {
+  const [crown] = useState(() => document.documentElement.dataset.theme === 'crown');
+  return crown ? <CrownEndgame {...props} /> : <PixelEndgame {...props} />;
+}
+
+function PixelEndgame({ kind, theme, king, prelude, onDone }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const doneRef = useRef(onDone);
   useEffect(() => {

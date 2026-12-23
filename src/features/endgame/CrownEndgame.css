@@ -1,0 +1,99 @@
+/* The Crown theme's endgame cut: see CrownEndgame.tsx. --u is one unit of
+   the manual's artwork in screen pixels; inside the svg, px are units. */
+.crown-end {
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+  background: var(--ink);
+  animation: ce-leave 360ms ease-in calc(var(--pre) + var(--len) - 360ms) forwards;
+}
+.ce-stage {
+  position: absolute;
+  left: 50%;
+  top: var(--stage-y);
+  width: calc(var(--u) * 1000);
+  height: calc(var(--u) * 1000);
+  margin: calc(var(--u) * -500) 0 0 calc(var(--u) * -500);
+  overflow: visible;
+}
+.ce-paper { fill: var(--white); }
+.ce-ink { fill: var(--ink); }
+.ce-gap,
+.ce-gold { fill: var(--yellow); }
+.ce-king { fill: #ffffff; }
+.ce-king.is-black { fill: var(--ink); stroke: #ffffff; stroke-width: 9; paint-order: stroke; }
+.ce-word {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--stage-y) + var(--u) * 430);
+  text-align: center;
+  font: 700 calc(var(--u) * 160) / 1.1 var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--white);
+}
+
+/* ── Victory ── */
+.crown-end-victory .ce-paper { fill: #ffffff; }
+.crown-end-victory .ce-flight { animation: ce-fly 900ms var(--out) var(--pre) both; }
+.ce-fixed { animation: ce-grow 480ms var(--out) calc(var(--pre) + 700ms) both; }
+.ce-turned {
+  animation:
+    ce-grow 480ms var(--out) calc(var(--pre) + 700ms) both,
+    ce-turn45 900ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--pre) + 1150ms) both;
+}
+.ce-gold { animation: ce-show 420ms ease-out calc(var(--pre) + 1850ms) both; }
+.crown-end-victory .ce-king { animation: ce-hide 420ms ease-out calc(var(--pre) + 1850ms) both; }
+.crown-end-victory .ce-word { animation: ce-rise 520ms var(--out) calc(var(--pre) + 1950ms) both; }
+
+/* ── Defeat ── */
+.crown-end-defeat .ce-flight { animation: ce-fly-seat 900ms var(--out) var(--pre) both; }
+.crown-end-defeat .ce-gap { animation: ce-show 1ms linear calc(var(--pre) + 1200ms) both; }
+.crown-end-defeat .ce-block {
+  animation:
+    ce-grow 480ms var(--out) calc(var(--pre) + 600ms) both,
+    ce-turn28 1000ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--pre) + 1250ms) both;
+}
+.ce-fall { animation: ce-fall 1050ms cubic-bezier(0.5, 0, 0.9, 0.5) calc(var(--pre) + 1450ms) both; }
+.crown-end-defeat .ce-word { animation: ce-show 800ms ease-out calc(var(--pre) + 2400ms) both; }
+
+/* ── Draw ── */
+.ce-enter { animation: ce-grow 560ms var(--out) var(--pre) both; }
+.crown-end-draw .ce-block { animation: ce-turn90 1300ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--pre) + 600ms) both; }
+.ce-upright { animation: ce-turn90-back 1300ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--pre) + 600ms) both; }
+.crown-end-draw .ce-gap { animation: ce-hide 1ms linear calc(var(--pre) + 1900ms) both; }
+.crown-end-draw .ce-word { animation: ce-rise 520ms var(--out) calc(var(--pre) + 1800ms) both; }
+
+@keyframes ce-fly {
+  from { transform: translate(var(--from-x), var(--from-y)) scale(var(--from-s)); }
+  to   { transform: none; }
+}
+@keyframes ce-fly-seat {
+  from { transform: translate(var(--from-x), var(--from-y)) scale(var(--from-s)); }
+  to   { transform: translate(var(--seat-x), -125px) scale(var(--on-tile)); }
+}
+@keyframes ce-grow {
+  from { transform: scale(0.6); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+@keyframes ce-turn45 { from { transform: rotate(0deg); } to { transform: rotate(45deg); } }
+@keyframes ce-turn28 { from { transform: rotate(0deg); } to { transform: rotate(-28deg); } }
+@keyframes ce-turn90 { from { transform: rotate(0deg); } to { transform: rotate(-90deg); } }
+@keyframes ce-turn90-back { from { transform: rotate(0deg); } to { transform: rotate(90deg); } }
+@keyframes ce-fall {
+  from { transform: none; opacity: 1; }
+  35%  { transform: translate(-40px, 30px) rotate(-22deg); opacity: 1; }
+  80%  { opacity: 1; }
+  to   { transform: translate(-330px, 1150px) rotate(-130deg); opacity: 0; }
+}
+@keyframes ce-rise {
+  from { transform: translateY(calc(var(--u) * 50)); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+@keyframes ce-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ce-hide { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ce-leave { from { opacity: 1; } to { opacity: 0; } }
+
+/* The kings' seats in the draw block, opposite squares of one row. */
+.ce-seat.is-black { transform: translate(-125px, -125px) scale(var(--on-tile)); }
+.ce-seat.is-white { transform: translate(125px, -125px) scale(var(--on-tile)); }
+.crown-end-draw .ce-king.is-black { stroke: none; }

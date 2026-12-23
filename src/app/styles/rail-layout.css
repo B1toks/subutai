@@ -1,7 +1,4 @@
 /* ─── Brand mark (one logo, not interactive) ─────────────────────── */
-/* The manual's mark belongs to the Crown theme alone. Here and not in
-   themes/crown.css: that sheet is not loaded for the other themes. */
-:root:not([data-theme="crown"]) .logo-crown { display: none; }
 .neon-logo-btn {
   display: inline-flex;
   align-items: center;

@@ -4,7 +4,8 @@
    Board Black #111111 is the room, white is the text and the light
    squares, Crown Yellow #F2B705 is the one thing to look at: the turn, the
    selected square, the last move, the running clock, and the gap a turned
-   block leaves. No gradients, glows or shadows.
+   block leaves. No glows and no bevels: depth is a surface one step lighter than
+   the room and a soft shadow, as in the manual's mockups.
 
    A chunk of its own: src/ui/themeStore.ts loads it for this theme only.
    ═══════════════════════════════════════════════════════════════════ */
@@ -23,6 +24,10 @@
   font-family: 'Subutai Display';
   src: url('../../../assets/fonts/subutai-display-bold.woff2') format('woff2');
   font-weight: 700;
+  /* The file's own box ends at the cap height, which sets labels 1px high
+     of the icon beside them. This one is centred on the capitals. */
+  ascent-override: 94%;
+  descent-override: 20%;
   font-display: swap;
 }
 @font-face {
@@ -141,9 +146,11 @@
 }
 
 /* ── The mark ── */
-[data-theme="crown"] .logo-crown { fill: var(--ink); }
-[data-theme="crown"] .logo-crown-fill { fill: var(--yellow); }
-[data-theme="crown"] .logo-orbit { display: none; }
+/* The manual's own file, symbol 09 (negative), not a redrawing of it. */
+[data-theme="crown"] :is(.neon-logo-btn, .welcome-mark) {
+  background: url('../../../assets/logo/symbol-negative-plain.svg') center / contain no-repeat;
+}
+[data-theme="crown"] :is(.neon-logo-btn, .welcome-mark) svg { display: none; }
 /* "Subutai", a capital S, as the manual sets the name. */
 [data-theme="crown"] :is(.app-brand h1, .welcome-title) {
   font-family: var(--font-display);
@@ -210,9 +217,6 @@
 [data-theme="crown"] :is(.app-header h1, .welcome-title),
 [data-theme="crown"] .tc-face.is-running .tc-digits { text-shadow: none; }
 [data-theme="crown"] .tc-face:is(.tc-face-white, .tc-face-black) .tc-lamp { box-shadow: 0 0 0 1px var(--border-strong); }
-[data-theme="crown"] .tournament-clock { background: none; border-radius: 0; }
-[data-theme="crown"] .tc-face { border-radius: 0; }
-[data-theme="crown"] .tc-face.is-running { background: var(--yellow); }
 [data-theme="crown"] .tc-face.is-running :is(.tc-digits, .tc-name) { color: var(--ink); }
 
 [data-theme="crown"] .app-header {
@@ -233,29 +237,11 @@
 [data-theme="crown"] .sidebar-panel-title { font-size: 17px; }
 [data-theme="crown"] .setup-sub-label { font-size: 12px; }
 
-/* The chosen option is solid white; the turn is the one yellow button. */
-[data-theme="crown"] :is(.mode-card, .opp-tab, .tc-pill) { background: none; }
-[data-theme="crown"] :is(.mode-card, .opp-tab, .tc-pill).is-active {
-  background: var(--white);
-  border-color: var(--white);
-  color: var(--ink);
-}
-[data-theme="crown"] .mode-card.is-active :is(.mode-card-title, .mode-card-subtitle, .mode-card-icon) { color: var(--ink); }
-[data-theme="crown"] :is(.rotate-btn-icon, .spin-roulette-btn-compact) {
-  background: var(--yellow);
-  border: 0;
-  color: var(--ink);
-  box-shadow: none;
-  animation: none;
-}
-[data-theme="crown"] .rotate-label-text { color: var(--ink); }
 [data-theme="crown"] .victor-badge { background: var(--yellow); color: var(--ink); box-shadow: none; text-shadow: none; animation: none; }
 [data-theme="crown"] .move-log-text { background: var(--bg-mid); border-radius: 0; }
 /* ── First screen ── */
 [data-theme="crown"] .welcome-root { background: var(--ink); }
-[data-theme="crown"] .welcome-mark rect { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; opacity: 1; }
-[data-theme="crown"] .welcome-mark circle { display: none; }
-[data-theme="crown"] .welcome-cta { border-radius: 3px; }
+[data-theme="crown"] .welcome-mark { width: 148px; height: 148px; }
 
 /* Checks and mates keep their ring and lose the glow around it. */
 [data-theme="crown"] .tile:is(.checked-king, .mated-king)::before { box-shadow: inset 0 0 0 5px #d93a2e; animation: none; }
@@ -295,20 +281,167 @@
 [data-theme="crown"] :is(h1, h2, h3) { text-wrap: balance; }
 [data-theme="crown"] :is(p, li) { text-wrap: pretty; }
 
-/* One corner for every control; the joined toolbar keeps its straight ones. */
-[data-theme="crown"] :is(
-  .header-action-btn, .theme-toggle, .panel-action-btn, .topbar-btn,
-  .position-replay-btn, .tc-pill, .copy-btn, .memory-sort-select,
-  .rotate-btn-icon, .spin-roulette-btn-compact, .opp-tab, .mode-card,
-  .position-code, .twitch-close-btn, .live-pill, .modal-btn, .modal-dialog,
-  .music-dock, .music-dock :is(button, input), .leaderboard-tabs,
-  .leaderboard-tab, .status-chip, .local-turn-slot, .mobile-panel-btn,
-  .promotion-option, .memory-sort-dir, .memory-filter-input,
-  .memory-refresh-btn, .twitch-channel-input, .twitch-connect-btn
-) { border-radius: 4px; }
-
 /* No glows, no bobbing; yellow stays with the turn and the board. */
 [data-theme="crown"] :is(.status-dot, .local-turn-slot) { box-shadow: none; }
 [data-theme="crown"] .music-dock { box-shadow: 0 0 0 1px var(--line); }
-[data-theme="crown"] .rotate-hint-tooltip { animation: none; }
+[data-theme="crown"] .rotate-hint-tooltip { animation: none; line-height: 1.3; }
 [data-theme="crown"] .mode-card:not(.is-active) .mode-card-icon { color: var(--white); }
+
+/* ── Depth ── */
+/* The board hangs in a thin frame, as the poster does. */
+[data-theme="crown"] .board {
+  box-shadow: 0 0 0 1px #000, 0 0 0 6px #232323, 0 0 0 7px #383838, 0 14px 20px -4px rgba(0, 0, 0, 0.7);
+}
+/* Clear of the frame, or the frame cuts the figure off. */
+[data-theme="crown"] .eval-bar { left: -31px; }
+[data-theme="crown"] :is(.piece, .review-board-piece) { text-shadow: 0 0.05em 0.06em rgba(0, 0, 0, 0.42); }
+[data-theme="crown"] .modal-dialog { background: #1a1a1a; border-color: rgba(255, 255, 255, 0.1); box-shadow: 0 32px 64px rgba(0, 0, 0, 0.6); }
+
+/* ── Buttons ──
+   Four kinds, one type, one corner, two heights (36, and 44 for the turn):
+     main     yellow, one per view: the turn, the tour, the dialog's answer
+     plain    a surface one step up from the room, with a hairline
+     choice   a track with the chosen segment in white
+     icon     bare in the rail, seated in a track under the board
+   State is colour only; nothing moves, nothing bevels. */
+[data-theme="crown"] {
+  --face: #1f1f1f;
+  --face-hover: #2c2c2c;
+  --face-down: #181818;
+  --edge: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --edge-hover: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+[data-theme="crown"] :is(
+  .topbar-btn, .panel-action-btn, .copy-btn, .position-replay-btn, .modal-btn,
+  .memory-refresh-btn, .opp-tab, .tc-pill, .welcome-cta, .rotate-btn-icon,
+  .spin-roulette-btn-compact, .leaderboard-tab, .rotate-label-text,
+  .mp-lobby-btn, .user-menu-trigger, .music-dock button
+) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+[data-theme="crown"] :is(
+  .topbar-btn, .panel-action-btn, .copy-btn, .position-replay-btn, .modal-btn,
+  .memory-refresh-btn, .memory-sort-dir, .memory-sort-select, .memory-filter-input,
+  .header-action-btn, .theme-toggle, .mobile-panel-btn, .mobile-drawer-close, .mode-card, .welcome-cta,
+  .rotate-btn-icon, .spin-roulette-btn-compact, .rotate-hint-tooltip,
+  .twitch-channel-input, .twitch-connect-btn, .twitch-close-btn, .live-pill,
+  .promotion-option, .local-turn-slot, .music-dock :is(button, input)
+) {
+  border-radius: 6px;
+  transition: background-color 120ms ease-out, box-shadow 120ms ease-out, color 120ms ease-out;
+}
+[data-theme="crown"] :is(.modal-dialog, .music-dock) { border-radius: 10px; }
+
+/* plain */
+[data-theme="crown"] :is(.topbar-btn, .panel-action-btn, .copy-btn, .position-replay-btn, .modal-btn-secondary, .memory-refresh-btn, .memory-sort-dir, .memory-sort-select, .mobile-panel-btn) {
+  min-height: 36px;
+  border: 0;
+  background-color: var(--face);
+  box-shadow: var(--edge);
+  color: var(--white);
+  font-size: 13px;
+}
+[data-theme="crown"] :is(.copy-btn, .position-replay-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 14px; }
+[data-theme="crown"] :is(.topbar-btn, .panel-action-btn, .copy-btn, .position-replay-btn, .modal-btn-secondary, .memory-refresh-btn, .memory-sort-dir, .memory-sort-select, .mobile-panel-btn):hover:not(:disabled) {
+  background-color: var(--face-hover);
+  box-shadow: var(--edge-hover);
+  color: #ffffff;
+  transform: none;
+}
+[data-theme="crown"] :is(.topbar-btn, .panel-action-btn, .copy-btn, .position-replay-btn, .modal-btn-secondary, .memory-refresh-btn, .memory-sort-dir, .mobile-panel-btn):active:not(:disabled) { background-color: var(--face-down); }
+[data-theme="crown"] .memory-filter-input { min-height: 36px; border: 0; background: #0b0b0b; box-shadow: var(--edge); font-size: 13px; }
+
+/* main */
+[data-theme="crown"] :is(.rotate-btn-icon, .spin-roulette-btn-compact, .welcome-cta, .modal-btn-primary) {
+  border: 0;
+  background: var(--yellow);
+  box-shadow: none;
+  color: var(--ink);
+  animation: none;
+}
+[data-theme="crown"] .modal-btn { min-height: 40px; font-size: 14px; }
+[data-theme="crown"] .welcome-cta { font-size: 16px; }
+[data-theme="crown"] .rotate-btn-icon { width: 104px; gap: 8px; }
+[data-theme="crown"] .rotate-label-text { color: var(--ink); font-size: 14px; }
+[data-theme="crown"] :is(.rotate-btn-icon, .spin-roulette-btn-compact, .welcome-cta, .modal-btn-primary):hover:not(:disabled) { background: #ffcb2e; box-shadow: none; transform: none; }
+[data-theme="crown"] :is(.rotate-btn-icon, .spin-roulette-btn-compact, .welcome-cta, .modal-btn-primary):active:not(:disabled) { background: #d9a304; }
+
+/* choice */
+[data-theme="crown"] :is(.opponent-tabs-vertical, .tc-pills, .leaderboard-tabs) {
+  display: flex;
+  flex-flow: row nowrap;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--face);
+  box-shadow: var(--edge);
+}
+[data-theme="crown"] :is(.opp-tab, .tc-pill, .leaderboard-tab) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+[data-theme="crown"] :is(.opp-tab, .tc-pill, .leaderboard-tab):hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+[data-theme="crown"] :is(.opp-tab, .tc-pill, .leaderboard-tab):is(.is-active, .active, [aria-selected="true"]),
+[data-theme="crown"] :is(.opp-tab, .tc-pill, .leaderboard-tab):is(.is-active, .active, [aria-selected="true"]):hover:not(:disabled) {
+  background: var(--white);
+  color: var(--ink);
+}
+[data-theme="crown"] .mode-card { padding: 12px; border: 0; background: var(--face); box-shadow: var(--edge); }
+[data-theme="crown"] .mode-card:hover:not(:disabled) { background: var(--face-hover); box-shadow: var(--edge-hover); transform: none; }
+[data-theme="crown"] .mode-card.is-active,
+[data-theme="crown"] .mode-card.is-active:hover:not(:disabled) { background: var(--white); box-shadow: none; color: var(--ink); }
+[data-theme="crown"] .mode-card.is-active :is(.mode-card-title, .mode-card-subtitle, .mode-card-icon) { color: var(--ink); }
+[data-theme="crown"] .right-sidebar .mode-card-icon svg { width: 22px; height: 22px; }
+[data-theme="crown"] .right-sidebar .mode-card-title { font-size: 15px; }
+[data-theme="crown"] .right-sidebar .mode-card-subtitle { font-size: 11.5px; }
+
+/* Locked while a game runs: the choice stays readable, not a grey slab. */
+[data-theme="crown"] :is(.opp-tab, .tc-pill, .mode-card).is-active:is(:disabled, .is-locked), [data-theme="crown"] .opp-tab.is-active.is-locked:hover:not(:disabled) { opacity: 1; background: #3b3b3b; color: var(--white); }
+[data-theme="crown"] .mode-card.is-active:disabled :is(.mode-card-title, .mode-card-subtitle, .mode-card-icon) { color: var(--white); }
+[data-theme="crown"] .leaderboard-tab { gap: 6px; }
+
+/* The clock is a track too, with the running side lit. */
+[data-theme="crown"] .tournament-clock { overflow: hidden; border-radius: 8px; background: var(--face); box-shadow: var(--edge); }
+[data-theme="crown"] .tournament-clock::before { display: none; }
+[data-theme="crown"] .tc-face { border: 0; border-radius: 0; background: none; }
+[data-theme="crown"] .tc-face.is-running { background: var(--yellow); }
+
+/* icon: the rail */
+[data-theme="crown"] :is(.header-action-btn, .theme-toggle) { border: 0; background: none; box-shadow: none; color: rgba(255, 255, 255, 0.72); }
+[data-theme="crown"] :is(.header-action-btn, .theme-toggle):hover:not(:disabled) { background: var(--face-hover); box-shadow: none; color: #ffffff; transform: none; }
+[data-theme="crown"] :is(.header-action-btn, .theme-toggle):active:not(:disabled) { background: var(--face-down); }
+[data-theme="crown"] .header-action-btn:is(.is-active, [aria-pressed="true"]) { background: var(--white); color: var(--ink); }
+
+/* icon: the bar under the board */
+[data-theme="crown"] .action-buttons-group { gap: 2px; padding: 3px; border: 0; border-radius: 8px; background: var(--face); box-shadow: var(--edge); }
+[data-theme="crown"] .action-btn { border: 0; border-radius: 5px; background: none; box-shadow: none; color: rgba(255, 255, 255, 0.8); }
+[data-theme="crown"] .action-buttons-group .action-btn { border: 0; border-radius: 5px; }
+[data-theme="crown"] .action-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+[data-theme="crown"] .action-btn.active,
+[data-theme="crown"] .action-btn.active:hover:not(:disabled) { background: var(--white); box-shadow: none; color: var(--ink); }
+
+[data-theme="crown"] button:focus-visible:not(.tile) { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+/* A status, not a button: no box around it. */
+[data-theme="crown"] .status-chip { padding-left: 0; border: 0; background: none; }
+
+/* Marks on a square. */
+[data-theme="crown"] .tile.selected::before { box-shadow: inset 0 0 0 4px var(--yellow); }
+
+/* The lead-in to the endgame cut, in the theme's own black. */
+[data-theme="crown"] .checkmate-shatter { display: none; }
+[data-theme="crown"] .victory-freeze { background: rgba(17, 17, 17, 0.9); }

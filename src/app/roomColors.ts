@@ -32,9 +32,9 @@ export function roomColors(
   // shape, high-lightness cream tones) instead of just being defeated
   // outright — see the removed [data-theme="wood-light"] .app-shell
   // override that used to flatten this to a static color.
-  // Crown is flat on purpose: one black, no gradient. The eval bar carries
-  // the score there.
-  if (theme === 'crown') return { c1: '#111111', c2: '#111111' };
+  // Crown keeps one light on the board, whoever is winning: the eval bar
+  // carries the score there.
+  if (theme === 'crown') return { c1: '#161616', c2: '#111111' };
   if (theme === 'wood-light') {
     if (t > 0.1) {
       const i = Math.min(t, 1);
