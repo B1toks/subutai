@@ -151,6 +151,21 @@
   50%      { transform: translateX(-50%) translateY(-4px); }
 }
 
+/* On a phone the button wraps to the left edge, and a tip centred on it ran
+   off the screen: there it starts at the button's own left edge and wraps. */
+@media (max-width: 720px) {
+  .rotate-btn-icon .rotate-hint-tooltip {
+    left: 0;
+    transform: none;
+    animation: none;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    white-space: normal;
+    text-align: left;
+  }
+  .rotate-btn-icon .rotate-hint-tooltip::after { left: 44px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rotate-btn-icon.is-hint-pulsing,
   .rotate-hint-tooltip {

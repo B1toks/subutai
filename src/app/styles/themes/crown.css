@@ -150,7 +150,6 @@
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-[data-theme="crown"] :is(.app-brand h1, .welcome-title)::first-letter { text-transform: uppercase; }
 
 /* ── Type: Adventor for headings and labels, Lora for sentences ── */
 [data-theme="crown"] :is(.setup-hint, .mode-card-subtitle, .welcome-lede, .help-dialog p, .help-dialog li, .modal-subtitle, .empty-state p) {
@@ -286,3 +285,30 @@
     drop-shadow(0 1px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink));
 }
 [data-theme="crown"] .support-arrow { stroke-width: 3; opacity: 1; }
+
+/* ── One voice ── */
+/* The manual never sets all caps. (The LIVE pill is typed that way.) */
+[data-theme="crown"] body * { text-transform: none; }
+[data-theme="crown"] :is(.app-brand h1, .welcome-title)::first-letter { text-transform: uppercase; }
+[data-theme="crown"] .tc-name { font-size: 11px; letter-spacing: 0; }
+[data-theme="crown"] :is(.position-label-key, .eval-bar-text) { font-size: 10px; }
+[data-theme="crown"] :is(h1, h2, h3) { text-wrap: balance; }
+[data-theme="crown"] :is(p, li) { text-wrap: pretty; }
+
+/* One corner for every control; the joined toolbar keeps its straight ones. */
+[data-theme="crown"] :is(
+  .header-action-btn, .theme-toggle, .panel-action-btn, .topbar-btn,
+  .position-replay-btn, .tc-pill, .copy-btn, .memory-sort-select,
+  .rotate-btn-icon, .spin-roulette-btn-compact, .opp-tab, .mode-card,
+  .position-code, .twitch-close-btn, .live-pill, .modal-btn, .modal-dialog,
+  .music-dock, .music-dock :is(button, input), .leaderboard-tabs,
+  .leaderboard-tab, .status-chip, .local-turn-slot, .mobile-panel-btn,
+  .promotion-option, .memory-sort-dir, .memory-filter-input,
+  .memory-refresh-btn, .twitch-channel-input, .twitch-connect-btn
+) { border-radius: 4px; }
+
+/* No glows, no bobbing; yellow stays with the turn and the board. */
+[data-theme="crown"] :is(.status-dot, .local-turn-slot) { box-shadow: none; }
+[data-theme="crown"] .music-dock { box-shadow: 0 0 0 1px var(--line); }
+[data-theme="crown"] .rotate-hint-tooltip { animation: none; }
+[data-theme="crown"] .mode-card:not(.is-active) .mode-card-icon { color: var(--white); }
