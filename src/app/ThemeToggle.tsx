@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Contrast, Sparkles, Sun, TreePine, Zap } from 'lucide-react';
+import { Contrast, Crown, Sparkles, Sun, TreePine, Zap } from 'lucide-react';
 import { Icon } from '../components/Icon';
 import { Tooltip } from '../components/Tooltip';
 import { useToast } from '../components/Toast';
@@ -8,12 +8,14 @@ import { audio } from '../audio/AudioController';
 import {
   THEME_CHOICES,
   THEME_LABELS,
+  musicThemeOf,
   themeStore,
   type ThemeChoice,
 } from '../ui/themeStore';
 
 const ICONS: Record<ThemeChoice, LucideIcon> = {
   adaptive: Contrast,
+  paper: Crown,
   neon: Zap,
   wood: TreePine,
   'wood-light': Sun,
@@ -23,6 +25,7 @@ const ICONS: Record<ThemeChoice, LucideIcon> = {
 /** What each pick means, in one line, for the tooltip. */
 const BLURB: Record<ThemeChoice, string> = {
   adaptive: 'follows the board: neon in topology A, daylight in topology B',
+  paper: 'black, paper white and one yellow',
   neon: 'indigo night, cyan and magenta',
   wood: 'warm wood room at night',
   'wood-light': 'clean daylight board',
@@ -32,7 +35,7 @@ const BLURB: Record<ThemeChoice, string> = {
 /**
  * V1 — the toggle now cycles a CHOICE, not a painted theme: "Adaptive"
  * hands the decision to the board (see src/ui/themeStore.ts), the other
- * four pin one palette. The store owns `<html data-theme>`, so the ambient
+ * five pin one palette. The store owns `<html data-theme>`, so the ambient
  * music stack and the eval-gradient always read the same resolved value.
  *
  * Cyberpunk was retired in V1 — it sat between neon and wood without being
@@ -51,7 +54,7 @@ export function ThemeToggle() {
   // this keeps the icon/tooltip honest without the component owning state.
   useEffect(() => themeStore.subscribe((resolved, next) => {
     setChoice(next);
-    audio.setMusicTheme(resolved);
+    audio.setMusicTheme(musicThemeOf(resolved));
   }), []);
 
   function cycle() {

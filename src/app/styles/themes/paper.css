@@ -1,0 +1,269 @@
+/* ═══════════════════════════════════════════════════════════════════
+   PAPER — the design manual as a theme.
+
+   Three colours: Board Black #111111, Paper White #F4F1EA, Crown Yellow
+   #F2B705. Black and paper do the work; yellow is the gap a turned block
+   leaves, and the one thing to look at (the selected square, the last
+   move, the primary button). Yellow is never text on paper. No gradients,
+   glows or shadows.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Six glyphs drawn from the logo's crown (scripts/pieces). The range keeps
+   the file from being asked for anything but a chess piece. */
+@font-face {
+  font-family: 'Subutai Pieces';
+  src: url('../../../assets/subutai-pieces.woff2') format('woff2');
+  font-display: block;
+  unicode-range: U+265A-265F, U+FE0E;
+}
+
+[data-theme="paper"] {
+  --ink: #111111;
+  --paper: #f4f1ea;
+  --yellow: #f2b705;
+
+  --bg: var(--paper);
+  --bg-deep: var(--paper);
+  --bg-mid: #ebe7dd;
+  --bg-elevated: #ffffff;
+  --bg-elevated-hover: #ebe7dd;
+  --bg-panel: var(--paper);
+  --bg-panel-deep: #ebe7dd;
+  --bg-card: var(--paper);
+  --bg-card-alt: #ebe7dd;
+  --bg-overlay-dark: #ebe7dd;
+  --bg-popup: #ffffff;
+  --bg-deeper: #ebe7dd;
+  --bg-danger-tint: #f3ddd6;
+
+  --tile-light: var(--paper);
+  --tile-dark: var(--ink);
+  --tile-light-alt: var(--paper);
+  --tile-dark-alt: var(--ink);
+  --tile-promo-light: var(--paper);
+  --tile-promo-dark: var(--ink);
+  --tile-promo-light-text: var(--ink);
+  --tile-promo-dark-text: var(--paper);
+
+  --piece-white: #ffffff;
+  --piece-black: var(--ink);
+  --piece-text-on-bright: var(--paper);
+  --piece-white-flat: #ffffff;
+  --piece-black-flat: var(--ink);
+  --piece-white-shadow: none;
+  --piece-black-shadow: none;
+
+  /* The accent as line and text is ink; yellow is a fill (below). */
+  --accent-primary: var(--ink);
+  --accent-secondary: var(--ink);
+  --accent-gold: var(--ink);
+  --accent-gold-bright: #8a6700;
+  --accent-gold-orange: #8a6700;
+  --accent-gold-light: #8a6700;
+  --accent-amber-mid: #8a6700;
+  --accent-amber-bright: #8a6700;
+  --accent-amber-warm: #8a6700;
+  --accent-peach: #8a6700;
+  --text-on-bright-gold: var(--paper);
+
+  --accent-teal: var(--yellow);
+  --accent-teal-bright: var(--ink);
+  --accent-info: var(--ink);
+  --accent-orange: #8a6700;
+
+  --accent-danger: #b3261e;
+  --accent-opponent: var(--ink);
+  --move-target: var(--yellow);
+  --danger: #b3261e;
+  --danger-bright: #b3261e;
+  --danger-coral: #b3261e;
+  --danger-coral-light: #b3261e;
+  --danger-mid: #b3261e;
+  --danger-dark: #8c1d18;
+  --danger-light: #b3261e;
+  --danger-very-light: #b3261e;
+  --danger-pale: #e8b5b0;
+  --danger-short: #b3261e;
+
+  --accent-success: #2f6b3a;
+  --success: #2f6b3a;
+  --success-light: #2f6b3a;
+  --success-mint: #2f6b3a;
+
+  --text: var(--ink);
+  --text-primary: var(--ink);
+  --text-secondary: rgba(17, 17, 17, 0.76);
+  --text-muted: rgba(17, 17, 17, 0.64);
+  --text-muted-warm: rgba(17, 17, 17, 0.64);
+  --text-white: #ffffff;
+  --text-on-light: var(--ink);
+  --text-grey-mid: rgba(17, 17, 17, 0.6);
+  --text-grey-light: rgba(17, 17, 17, 0.62);
+  --text-grey-lighter: rgba(17, 17, 17, 0.6);
+
+  --btn-bg: var(--paper);
+  --btn-border: rgba(17, 17, 17, 0.28);
+  --border-subtle: rgba(17, 17, 17, 0.14);
+  --border-strong: rgba(17, 17, 17, 0.6);
+
+  --glow-accent: none;
+  --glow-danger: none;
+  --glow-success: none;
+  --shadow-elevated: 0 0 0 1px var(--ink);
+
+  --seam-color: transparent;
+  --last-move-fill: var(--yellow);
+  --last-move-fill-strong: var(--yellow);
+  --last-move-ring: transparent;
+  --sacrifice-color: 242, 183, 5;
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+
+  /* Adventor where it is installed; its free and system siblings after. */
+  --font-display: 'TeX Gyre Adventor', 'Century Gothic', 'URW Gothic', 'Avenir Next', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  color-scheme: light;
+}
+
+/* ── The mark ── */
+.logo-paper { display: none; }
+[data-theme="paper"] .logo-paper { display: block; fill: var(--ink); }
+[data-theme="paper"] .logo-paper-fill { fill: var(--yellow); }
+[data-theme="paper"] .logo-orbit { display: none; }
+[data-theme="paper"] .app-brand h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+/* "Subutai", a capital S, as the manual sets the name. */
+[data-theme="paper"] .app-brand h1::first-letter { text-transform: uppercase; }
+
+/* ── The board ── */
+/* While the blocks turn, yellow lies under the tiles and shows in the gaps,
+   as on the poster. At rest it is ink, or a hairline of yellow would show
+   between tiles at a fractional zoom; the delay outlasts the tiles' turn. */
+[data-theme="paper"] .board {
+  background: var(--ink);
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--ink);
+  transition: background 0s 0.7s;
+}
+[data-theme="paper"] .board:is(.is-rotated, .previewing) { background: var(--yellow); transition-delay: 0s; }
+[data-theme="paper"] .tile.light::before,
+[data-theme="paper"] .tile.dark::before { border-radius: 0; }
+
+/* ── The pieces ── */
+/* Fill plus an outline in the other colour, drawn outside the shape: the
+   outline melts into the opposite square and holds the piece on its own. */
+[data-theme="paper"] :is(.piece, .review-board-piece, .mp-piece-white, .mp-piece-black) {
+  font-family: 'Subutai Pieces', sans-serif;
+  filter: none;
+  text-shadow: none;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.05em var(--ink);
+}
+[data-theme="paper"] :is(.piece-black, .review-board-piece-black, .mp-piece-black) { -webkit-text-stroke-color: var(--paper); }
+/* Black on black and white on paper still have to read at 40px. */
+[data-theme="paper"] .tile.selected::before {
+  outline: none;
+  box-shadow: inset 0 0 0 max(4px, 0.07em) var(--yellow);
+}
+[data-theme="paper"] .tile.last-from::before,
+[data-theme="paper"] .tile.last-to::before { box-shadow: none; }
+/* An outlined piece on yellow needs no second line. */
+[data-theme="paper"] .tile:is(.last-to, .last-from) .piece-black { -webkit-text-stroke-color: transparent; }
+
+[data-theme="paper"] .board-coords-overlay .board-coord { text-shadow: none; opacity: 1; color: #8b877d; }
+
+/* The score: ink above, white below, one line around. */
+[data-theme="paper"] .eval-bar { background: var(--ink); border-color: var(--ink); border-radius: 0; }
+[data-theme="paper"] .eval-bar .eval-bar-white,
+[data-theme="paper"] .eval-bar.is-pending .eval-bar-white { background: #ffffff; border-radius: 0; opacity: 1; }
+
+/* ── The page: one sheet, thin lines ── */
+[data-theme="paper"] :is(
+  .app-header, .sidebar-panel, .mode-card, .opp-tab, .tc-pill, .action-btn,
+  .header-action-btn, .rotate-btn-icon, .tournament-clock, .tc-face, .tc-lamp,
+  .live-pill, .modal, .toast
+) { box-shadow: none; backdrop-filter: none; }
+[data-theme="paper"] :is(.mode-card-icon, .mode-card-icon svg, .neon-logo-btn, .welcome-mark svg) { filter: none; }
+[data-theme="paper"] :is(.app-header h1, .welcome-title),
+[data-theme="paper"] .tc-face.is-running .tc-digits { text-shadow: none; }
+[data-theme="paper"] .tc-face:is(.tc-face-white, .tc-face-black) .tc-lamp { box-shadow: 0 0 0 1px var(--ink); }
+[data-theme="paper"] .tournament-clock { background: none; border-radius: 0; }
+[data-theme="paper"] .tc-face { border-radius: 0; }
+[data-theme="paper"] .tc-face.is-running { background: var(--yellow); }
+
+[data-theme="paper"] .app-header {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  border-radius: 0;
+}
+[data-theme="paper"] .sidebar-panel { border: 0; border-top: 1px solid var(--ink); border-radius: 0; background: none; }
+
+/* Labels as the manual sets them: Adventor Bold, sentence case. */
+[data-theme="paper"] :is(.sidebar-panel-title, .setup-sub-label, .mode-card-title) {
+  font-family: var(--font-display);
+  text-transform: none;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+[data-theme="paper"] .sidebar-panel-title { font-size: 17px; }
+[data-theme="paper"] .setup-sub-label { font-size: 12px; }
+
+/* The chosen option is solid ink; the turn is the one yellow button. */
+[data-theme="paper"] :is(.mode-card, .opp-tab, .tc-pill) { background: none; }
+[data-theme="paper"] :is(.mode-card, .opp-tab, .tc-pill).is-active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+[data-theme="paper"] .mode-card.is-active :is(.mode-card-title, .mode-card-subtitle, .mode-card-icon) { color: var(--paper); }
+[data-theme="paper"] :is(.rotate-btn-icon, .spin-roulette-btn-compact) {
+  background: var(--yellow);
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  box-shadow: none;
+  animation: none;
+}
+[data-theme="paper"] .victor-badge { background: var(--yellow); color: var(--ink); box-shadow: none; text-shadow: none; animation: none; }
+[data-theme="paper"] .move-log-text { background: var(--bg-mid); border-radius: 0; }
+/* ── First screen ── */
+[data-theme="paper"] .welcome-root { background: var(--paper); }
+[data-theme="paper"] .welcome-title { letter-spacing: -0.02em; }
+[data-theme="paper"] .welcome-title::first-letter { text-transform: uppercase; }
+[data-theme="paper"] .welcome-mark rect { fill: var(--yellow); stroke-width: 4; opacity: 1; }
+[data-theme="paper"] .welcome-cta { border-radius: 3px; }
+
+/* Checks and mates keep their ring and lose the glow around it. */
+[data-theme="paper"] .tile:is(.checked-king, .mated-king)::before { box-shadow: inset 0 0 0 5px var(--danger); }
+[data-theme="paper"] .tile:is(.checking-piece, .mating-piece)::before { box-shadow: inset 0 0 0 5px var(--success); }
+
+@media (max-width: 720px) {
+  [data-theme="paper"] .board-coord { font-size: 8px; }
+}
+
+/* ── Coaching tools ── */
+/* The threat wash lies over the square's own colour, so light and dark
+   squares both stay what they are. */
+[data-theme="paper"] .tile { --tile-base: var(--paper); }
+[data-theme="paper"] .tile.dark { --tile-base: var(--ink); }
+[data-theme="paper"] .tile:is(.last-from, .last-to) { --tile-base: var(--yellow); }
+[data-theme="paper"] .tile.threatened::before {
+  --wash: rgba(200, 40, 30, calc(0.16 + 0.12 * var(--threat-n, 1)));
+  background: linear-gradient(var(--wash), var(--wash)), var(--tile-base);
+}
+[data-theme="paper"] .tile.threatening-piece::before { box-shadow: inset 0 0 0 4px var(--danger); }
+
+/* Yellow arrows with an ink edge: the one pair that reads on both squares. */
+[data-theme="paper"] .support-overlay {
+  --support-stroke: var(--yellow);
+  --support-hover-stroke: #ffffff;
+  filter: drop-shadow(1px 0 0 var(--ink)) drop-shadow(-1px 0 0 var(--ink))
+    drop-shadow(0 1px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink));
+}
+[data-theme="paper"] .support-arrow { stroke-width: 3; opacity: 1; }

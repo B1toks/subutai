@@ -18,14 +18,15 @@
  */
 import { localData, LOCAL_KEYS } from '../infra/localData';
 
-export type ThemeChoice = 'adaptive' | 'neon' | 'wood' | 'wood-light' | 'fantasy';
-export type ResolvedTheme = 'neon' | 'wood' | 'wood-light' | 'fantasy';
+export type ThemeChoice = 'adaptive' | 'paper' | 'neon' | 'wood' | 'wood-light' | 'fantasy';
+export type ResolvedTheme = 'paper' | 'neon' | 'wood' | 'wood-light' | 'fantasy';
 export type Topology = 'A' | 'B';
 
 const STORAGE_KEY = LOCAL_KEYS.theme;
 
 export const THEME_CHOICES: readonly ThemeChoice[] = [
   'adaptive',
+  'paper',
   'neon',
   'wood',
   'wood-light',
@@ -34,6 +35,7 @@ export const THEME_CHOICES: readonly ThemeChoice[] = [
 
 export const THEME_LABELS: Record<ThemeChoice, string> = {
   adaptive: 'Adaptive',
+  paper: 'Paper',
   neon: 'Neon',
   wood: 'Wood',
   'wood-light': 'Wood Light',
@@ -45,6 +47,12 @@ const ADAPTIVE_BY_TOPOLOGY: Record<Topology, ResolvedTheme> = {
   A: 'neon',
   B: 'wood-light',
 };
+
+/** The ambient music's voice for a theme: Paper has none of its own and
+ *  plays Wood Light's daylight one. */
+export function musicThemeOf(theme: ResolvedTheme): Exclude<ResolvedTheme, 'paper'> {
+  return theme === 'paper' ? 'wood-light' : theme;
+}
 
 type Listener = (resolved: ResolvedTheme, choice: ThemeChoice) => void;
 
@@ -72,6 +80,17 @@ function readStoredChoice(): ThemeChoice {
     /* private mode */
   }
   return 'adaptive';
+}
+
+/** Paper's stylesheet (with its piece font) is a chunk of its own, so the
+ *  first load does not carry it for players on another theme. A failed
+ *  load still resolves: the theme then falls back to the base tokens. */
+let paperSheet: Promise<unknown> | null = null;
+function loadPaper(): Promise<unknown> {
+  paperSheet ??= import('../app/styles/themes/paper.css').catch(() => {
+    paperSheet = null;
+  });
+  return paperSheet;
 }
 
 class ThemeStore {
@@ -103,6 +122,13 @@ class ThemeStore {
       localData.set(STORAGE_KEY, choice);
     } catch {
       /* private mode — the pick just won't survive a reload */
+    }
+    if (choice === 'paper') {
+      // Swap once the sheet is in, unless the player has moved on.
+      void loadPaper().then(() => {
+        if (this.choice === 'paper') this.apply();
+      });
+      return;
     }
     this.apply();
   }
@@ -243,3 +269,10 @@ export const themeStore = new ThemeStore();
 
 // Paint before React mounts so the first frame is already correct.
 themeStore.apply();
+
+/** Set only when the stored theme is Paper: main.tsx holds the first render
+ *  for its sheet, then the browser chrome takes its colour. */
+export const themeReady: Promise<void> | null =
+  themeStore.getResolved() === 'paper' && typeof document !== 'undefined'
+    ? loadPaper().then(() => themeStore.apply())
+    : null;

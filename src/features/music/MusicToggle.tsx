@@ -5,12 +5,12 @@ import { Tooltip } from '../../components/Tooltip';
 import { useToast } from '../../components/Toast';
 import { audio } from '../../audio/AudioController';
 import type { AmbientTheme } from '../../audio/AudioController';
-import { themeStore } from '../../ui/themeStore';
+import { musicThemeOf, themeStore } from '../../ui/themeStore';
 
 function readCurrentTheme(): AmbientTheme {
   // The theme store owns <html data-theme> and already resolves "adaptive"
   // down to a real palette, so reading it here is always a concrete stack.
-  return themeStore.getResolved();
+  return musicThemeOf(themeStore.getResolved());
 }
 
 /**

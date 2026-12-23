@@ -8,6 +8,7 @@ import { BusyOverlay } from './app/BusyOverlay'
 import { AppErrorBoundary } from './app/AppErrorBoundary'
 import { startSessionServices } from './services'
 import { loadMusic } from './integrations'
+import { themeReady } from './ui/themeStore'
 
 // Sprint 4.4 — kiosk view is code-split: regular players never pay for it.
 const ShowcaseView = lazy(() =>
@@ -78,7 +79,7 @@ interface RootHost {
 const host = container as unknown as RootHost;
 const root = host.__subutaiRoot ?? (host.__subutaiRoot = createRoot(container));
 
-root.render(
+const render = () => root.render(
   <StrictMode>
     {isShowcase ? (
       <Suspense fallback={null}>
@@ -96,3 +97,5 @@ root.render(
     )}
   </StrictMode>,
 )
+if (themeReady) void themeReady.then(render)
+else render()

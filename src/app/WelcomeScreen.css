@@ -39,6 +39,8 @@
   filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent-primary) 45%, transparent));
 }
 .welcome-mark-b {
+  /* The box, not the viewBox: with the default the square swings aside. */
+  transform-box: fill-box;
   transform-origin: center;
   opacity: 0.85;
   animation: welcome-turn 6s cubic-bezier(0.65, 0, 0.35, 1) 600ms infinite;
