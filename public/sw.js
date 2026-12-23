@@ -9,7 +9,7 @@
  *
  * Bump CACHE_VERSION on breaking SW changes; activate prunes old caches.
  */
-const CACHE_VERSION = 'subutai-v1';
+const CACHE_VERSION = 'subutai-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
