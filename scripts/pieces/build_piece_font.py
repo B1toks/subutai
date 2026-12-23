@@ -1,4 +1,4 @@
-"""Builds the Paper theme's chess pieces: a six-glyph font.
+"""Builds the Crown theme's chess pieces: a six-glyph font.
 
     pip install fonttools brotli skia-pathops
     python scripts/pieces/build_piece_font.py

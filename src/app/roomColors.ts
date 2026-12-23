@@ -32,9 +32,9 @@ export function roomColors(
   // shape, high-lightness cream tones) instead of just being defeated
   // outright — see the removed [data-theme="wood-light"] .app-shell
   // override that used to flatten this to a static color.
-  // Paper is flat on purpose: one sheet, no gradient. The eval bar carries
+  // Crown is flat on purpose: one black, no gradient. The eval bar carries
   // the score there.
-  if (theme === 'paper') return { c1: '#f4f1ea', c2: '#f4f1ea' };
+  if (theme === 'crown') return { c1: '#111111', c2: '#111111' };
   if (theme === 'wood-light') {
     if (t > 0.1) {
       const i = Math.min(t, 1);

@@ -15,7 +15,7 @@ import {
 
 const ICONS: Record<ThemeChoice, LucideIcon> = {
   adaptive: Contrast,
-  paper: Crown,
+  crown: Crown,
   neon: Zap,
   wood: TreePine,
   'wood-light': Sun,
@@ -25,7 +25,7 @@ const ICONS: Record<ThemeChoice, LucideIcon> = {
 /** What each pick means, in one line, for the tooltip. */
 const BLURB: Record<ThemeChoice, string> = {
   adaptive: 'follows the board: neon in topology A, daylight in topology B',
-  paper: 'black, paper white and one yellow',
+  crown: 'black, white and one yellow',
   neon: 'indigo night, cyan and magenta',
   wood: 'warm wood room at night',
   'wood-light': 'clean daylight board',

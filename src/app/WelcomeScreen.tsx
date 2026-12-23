@@ -58,6 +58,12 @@ export function WelcomeScreen({ onStart, onSkip }: WelcomeScreenProps) {
               strokeWidth="2.5"
             />
             <circle r="4.5" fill="var(--text-primary)" />
+            {/* The Crown theme shows the logo's crown in place of the dot. */}
+            <path
+              className="logo-crown"
+              transform="scale(1.45)"
+              d="M0-7.6L2.5.5A2 2 0 1 0 4.9 1.4L10.6-4.3 7.4 6Q7.2 6.9 6.3 6.9H-6.3Q-7.2 6.9-7.4 6L-10.6-4.3-4.9 1.4A2 2 0 1 0-2.5.5Z"
+            />
           </svg>
         </div>
 

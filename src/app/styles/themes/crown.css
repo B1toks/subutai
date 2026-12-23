@@ -1,0 +1,288 @@
+/* ═══════════════════════════════════════════════════════════════════
+   CROWN — the design manual as a theme, in its negative version.
+
+   Board Black #111111 is the room, white is the text and the light
+   squares, Crown Yellow #F2B705 is the one thing to look at: the turn, the
+   selected square, the last move, the running clock, and the gap a turned
+   block leaves. No gradients, glows or shadows.
+
+   A chunk of its own: src/ui/themeStore.ts loads it for this theme only.
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* Six glyphs drawn from the logo's crown (scripts/pieces). The range keeps
+   the file from being asked for anything but a chess piece. */
+@font-face {
+  font-family: 'Subutai Pieces';
+  src: url('../../../assets/subutai-pieces.woff2') format('woff2');
+  font-display: block;
+  unicode-range: U+265A-265F, U+FE0E;
+}
+/* TeX Gyre Adventor Bold cut to Latin (scripts/fonts), and Lora. Licences:
+   src/assets/fonts. */
+@font-face {
+  font-family: 'Subutai Display';
+  src: url('../../../assets/fonts/subutai-display-bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lora';
+  src: url('../../../assets/fonts/lora-latin-wght-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lora';
+  src: url('../../../assets/fonts/lora-latin-wght-italic.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+[data-theme="crown"] {
+  --ink: #111111;
+  --white: #f3f3f1;
+  --yellow: #f2b705;
+  --tile-ink: #2c2c2c;
+  --line: rgba(255, 255, 255, 0.2);
+
+  --bg: var(--ink);
+  --bg-deep: var(--ink);
+  --bg-panel: var(--ink);
+  --bg-card: var(--ink);
+  --bg-deeper: var(--ink);
+  --bg-mid: #1b1b1b;
+  --bg-elevated: #1b1b1b;
+  --bg-panel-deep: #1b1b1b;
+  --bg-card-alt: #1b1b1b;
+  --bg-overlay-dark: #1b1b1b;
+  --bg-popup: #1b1b1b;
+  --btn-bg: #1b1b1b;
+  --bg-elevated-hover: #262626;
+  --bg-danger-tint: #3a1a17;
+  --tile-light: var(--white);
+  --tile-light-alt: var(--white);
+  --tile-promo-light: var(--white);
+  --tile-promo-dark-text: var(--white);
+  --tile-dark: var(--tile-ink);
+  --tile-dark-alt: var(--tile-ink);
+  --tile-promo-dark: var(--tile-ink);
+  --tile-promo-light-text: var(--ink);
+  --piece-black: var(--ink);
+  --piece-black-flat: var(--ink);
+  --piece-text-on-bright: var(--ink);
+  --text-on-bright-gold: var(--ink);
+  --text-on-light: var(--ink);
+  --piece-white: #ffffff;
+  --piece-white-flat: #ffffff;
+  --text-white: #ffffff;
+  --piece-white-shadow: none;
+  --piece-black-shadow: none;
+  --glow-accent: none;
+  --glow-danger: none;
+  --glow-success: none;
+  --accent-primary: var(--yellow);
+  --accent-gold: var(--yellow);
+  --accent-gold-bright: var(--yellow);
+  --accent-gold-orange: var(--yellow);
+  --accent-gold-light: var(--yellow);
+  --accent-amber-mid: var(--yellow);
+  --accent-amber-bright: var(--yellow);
+  --accent-amber-warm: var(--yellow);
+  --accent-peach: var(--yellow);
+  --accent-teal: var(--yellow);
+  --accent-teal-bright: var(--yellow);
+  --accent-orange: var(--yellow);
+  --move-target: var(--yellow);
+  --accent-secondary: var(--white);
+  --accent-info: var(--white);
+  --accent-opponent: var(--white);
+  --accent-danger: #ff6b5e;
+  --danger: #ff6b5e;
+  --danger-bright: #ff6b5e;
+  --danger-coral: #ff6b5e;
+  --danger-coral-light: #ff6b5e;
+  --danger-mid: #ff6b5e;
+  --danger-light: #ff6b5e;
+  --danger-very-light: #ff6b5e;
+  --danger-short: #ff6b5e;
+  --danger-dark: #c8372c;
+  --danger-pale: #ffc2bb;
+  --accent-success: #6fce8a;
+  --success: #6fce8a;
+  --success-light: #6fce8a;
+  --success-mint: #6fce8a;
+  --text: var(--white);
+  --text-primary: var(--white);
+  --text-secondary: rgba(255, 255, 255, 0.78);
+  --text-muted: rgba(255, 255, 255, 0.64);
+  --text-muted-warm: rgba(255, 255, 255, 0.64);
+  --text-grey-mid: rgba(255, 255, 255, 0.64);
+  --text-grey-light: rgba(255, 255, 255, 0.64);
+  --text-grey-lighter: rgba(255, 255, 255, 0.64);
+  --btn-border: var(--line);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.5);
+  --shadow-elevated: 0 0 0 1px var(--line);
+  --seam-color: transparent;
+  --last-move-ring: transparent;
+  --last-move-fill: var(--yellow);
+  --last-move-fill-strong: var(--yellow);
+  --sacrifice-color: 242, 183, 5;
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+
+  --font-display: 'Subutai Display', 'Century Gothic', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  color-scheme: dark;
+}
+
+/* ── The mark ── */
+[data-theme="crown"] .logo-crown { fill: var(--ink); }
+[data-theme="crown"] .logo-crown-fill { fill: var(--yellow); }
+[data-theme="crown"] .logo-orbit { display: none; }
+/* "Subutai", a capital S, as the manual sets the name. */
+[data-theme="crown"] :is(.app-brand h1, .welcome-title) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+[data-theme="crown"] :is(.app-brand h1, .welcome-title)::first-letter { text-transform: uppercase; }
+
+/* ── Type: Adventor for headings and labels, Lora for sentences ── */
+[data-theme="crown"] :is(.setup-hint, .mode-card-subtitle, .welcome-lede, .help-dialog p, .help-dialog li, .modal-subtitle, .empty-state p) {
+  font-family: 'Lora', Georgia, serif;
+}
+[data-theme="crown"] .welcome-lede { font-style: italic; font-size: 17px; }
+[data-theme="crown"] :is(.modal-title, .help-dialog h2, .help-dialog h3, .leaderboard-title, .game-review-header h2) { font-family: var(--font-display); letter-spacing: -0.01em; }
+
+/* ── The board ── */
+/* While the blocks turn, yellow lies under the tiles and shows in the gaps,
+   as on the poster. At rest it is ink, or a hairline of yellow would show
+   between tiles at a fractional zoom; the delay outlasts the tiles' turn. */
+[data-theme="crown"] .board {
+  background: var(--ink);
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: background 0s 0.7s;
+}
+[data-theme="crown"] .board:is(.is-rotated, .previewing) { background: var(--yellow); transition-delay: 0s; }
+[data-theme="crown"] .tile.light::before,
+[data-theme="crown"] .tile.dark::before { border-radius: 0; }
+
+/* ── The pieces ── */
+/* Fill plus an outline in the other colour, drawn outside the shape: the
+   outline melts into the opposite square and holds the piece on its own. */
+[data-theme="crown"] :is(.piece, .review-board-piece, .mp-piece-white, .mp-piece-black) {
+  font-family: 'Subutai Pieces', sans-serif;
+  filter: none;
+  text-shadow: none;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.05em var(--ink);
+}
+[data-theme="crown"] :is(.piece-black, .review-board-piece-black, .mp-piece-black) { -webkit-text-stroke-color: var(--white); }
+/* Black on dark and white on white still have to read at 40px. */
+[data-theme="crown"] .tile.selected::before {
+  outline: none;
+  box-shadow: inset 0 0 0 max(4px, 0.07em) var(--yellow);
+}
+[data-theme="crown"] .tile.last-from::before,
+[data-theme="crown"] .tile.last-to::before { box-shadow: none; }
+/* An outlined piece on yellow needs no second line. */
+[data-theme="crown"] .tile:is(.last-to, .last-from) .piece-black { -webkit-text-stroke-color: transparent; }
+
+[data-theme="crown"] .board-coords-overlay .board-coord { text-shadow: none; opacity: 1; color: #858583; }
+
+/* The score: dark above, white below. */
+[data-theme="crown"] .eval-bar { background: var(--tile-ink); border-color: var(--line); border-radius: 0; }
+[data-theme="crown"] .eval-bar .eval-bar-white,
+[data-theme="crown"] .eval-bar.is-pending .eval-bar-white { background: #ffffff; border-radius: 0; opacity: 1; }
+
+/* ── The page: one black, thin lines ── */
+[data-theme="crown"] :is(
+  .app-header, .sidebar-panel, .mode-card, .opp-tab, .tc-pill, .action-btn,
+  .header-action-btn, .rotate-btn-icon, .tournament-clock, .tc-face, .tc-lamp,
+  .live-pill, .modal-dialog, .toast
+) { box-shadow: none; backdrop-filter: none; }
+[data-theme="crown"] :is(.mode-card-icon, .mode-card-icon svg, .neon-logo-btn, .welcome-mark svg) { filter: none; }
+[data-theme="crown"] :is(.app-header h1, .welcome-title),
+[data-theme="crown"] .tc-face.is-running .tc-digits { text-shadow: none; }
+[data-theme="crown"] .tc-face:is(.tc-face-white, .tc-face-black) .tc-lamp { box-shadow: 0 0 0 1px var(--border-strong); }
+[data-theme="crown"] .tournament-clock { background: none; border-radius: 0; }
+[data-theme="crown"] .tc-face { border-radius: 0; }
+[data-theme="crown"] .tc-face.is-running { background: var(--yellow); }
+[data-theme="crown"] .tc-face.is-running :is(.tc-digits, .tc-name) { color: var(--ink); }
+
+[data-theme="crown"] .app-header {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+[data-theme="crown"] .sidebar-panel { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+
+/* Labels as the manual sets them: Adventor Bold, sentence case. */
+[data-theme="crown"] :is(.sidebar-panel-title, .setup-sub-label, .mode-card-title) {
+  font-family: var(--font-display);
+  text-transform: none;
+  letter-spacing: -0.01em;
+  color: var(--white);
+}
+[data-theme="crown"] .sidebar-panel-title { font-size: 17px; }
+[data-theme="crown"] .setup-sub-label { font-size: 12px; }
+
+/* The chosen option is solid white; the turn is the one yellow button. */
+[data-theme="crown"] :is(.mode-card, .opp-tab, .tc-pill) { background: none; }
+[data-theme="crown"] :is(.mode-card, .opp-tab, .tc-pill).is-active {
+  background: var(--white);
+  border-color: var(--white);
+  color: var(--ink);
+}
+[data-theme="crown"] .mode-card.is-active :is(.mode-card-title, .mode-card-subtitle, .mode-card-icon) { color: var(--ink); }
+[data-theme="crown"] :is(.rotate-btn-icon, .spin-roulette-btn-compact) {
+  background: var(--yellow);
+  border: 0;
+  color: var(--ink);
+  box-shadow: none;
+  animation: none;
+}
+[data-theme="crown"] .rotate-label-text { color: var(--ink); }
+[data-theme="crown"] .victor-badge { background: var(--yellow); color: var(--ink); box-shadow: none; text-shadow: none; animation: none; }
+[data-theme="crown"] .move-log-text { background: var(--bg-mid); border-radius: 0; }
+/* ── First screen ── */
+[data-theme="crown"] .welcome-root { background: var(--ink); }
+[data-theme="crown"] .welcome-mark rect { fill: var(--yellow); stroke: var(--ink); stroke-width: 4; opacity: 1; }
+[data-theme="crown"] .welcome-mark circle { display: none; }
+[data-theme="crown"] .welcome-cta { border-radius: 3px; }
+
+/* Checks and mates keep their ring and lose the glow around it. */
+[data-theme="crown"] .tile:is(.checked-king, .mated-king)::before { box-shadow: inset 0 0 0 5px #d93a2e; animation: none; }
+[data-theme="crown"] .tile:is(.checking-piece, .mating-piece)::before { box-shadow: inset 0 0 0 5px #2f9e54; }
+
+@media (max-width: 720px) {
+  [data-theme="crown"] .board-coord { font-size: 8px; }
+}
+
+/* ── Coaching tools ── */
+/* The threat wash lies over the square's own colour, so light and dark
+   squares both stay what they are. */
+[data-theme="crown"] .tile { --tile-base: var(--tile-light); }
+[data-theme="crown"] .tile.dark { --tile-base: var(--tile-dark); }
+[data-theme="crown"] .tile:is(.last-from, .last-to) { --tile-base: var(--yellow); }
+[data-theme="crown"] .tile.threatened::before {
+  --wash: rgba(200, 40, 30, calc(0.16 + 0.12 * var(--threat-n, 1)));
+  background: linear-gradient(var(--wash), var(--wash)), var(--tile-base);
+}
+[data-theme="crown"] .tile.threatening-piece::before { box-shadow: inset 0 0 0 4px var(--danger); }
+
+/* Yellow arrows with an ink edge: the one pair that reads on both squares. */
+[data-theme="crown"] .support-overlay {
+  --support-stroke: var(--yellow);
+  --support-hover-stroke: #ffffff;
+  filter: drop-shadow(1px 0 0 var(--ink)) drop-shadow(-1px 0 0 var(--ink))
+    drop-shadow(0 1px 0 var(--ink)) drop-shadow(0 -1px 0 var(--ink));
+}
+[data-theme="crown"] .support-arrow { stroke-width: 3; opacity: 1; }

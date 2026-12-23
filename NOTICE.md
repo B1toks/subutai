@@ -16,6 +16,8 @@ covered by that license.
 | [Firebase JS SDK](https://github.com/firebase/firebase-js-sdk) 12.x | Apache-2.0 | |
 | [React](https://react.dev/) and ReactDOM 19.x | MIT | |
 | [lucide-react](https://lucide.dev/) | ISC | |
+| [Lora](https://github.com/cyrealtype/Lora-Cyrillic) (roman and italic) | OFL-1.1 | Latin variable files as published in `@fontsource-variable/lora`, unchanged. License: `src/assets/fonts/LORA-OFL.txt`. |
+| "Subutai Display" | GUST Font License (LPPL) | [TeX Gyre Adventor](https://ctan.org/pkg/tex-gyre-adventor) Bold, cut to Latin and renamed by `scripts/fonts/build_display_font.py`. License: `src/assets/fonts/GUST-FONT-LICENSE.txt`. |
 
 The license of the model weights is separate from the license of the source
 code: the weights are data that the app loads at runtime, not part of the
